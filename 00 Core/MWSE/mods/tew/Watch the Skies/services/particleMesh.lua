@@ -254,10 +254,6 @@ function particleMesh.changeParticleMesh(particleType)
 
 	newParticleMesh = table.choice(particleList)
 
-	tes3.messageBox {
-		message = newParticleMesh.name,
-	}
-
 	particleNode = nil
 	lastColours.r = -1
 	lastColours.g = -1
