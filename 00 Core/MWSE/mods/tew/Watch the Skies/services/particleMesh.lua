@@ -18,7 +18,7 @@ local particlesPath = "Data Files\\Meshes\\" .. meshRoot
 --------------------------------------------------------------------------------------
 
 local SNOW_POINT = 0.2
-local RAIN_POINT = 0.11
+local RAIN_POINT = 0.06
 
 local particles = {
 	["rain"] = {},
