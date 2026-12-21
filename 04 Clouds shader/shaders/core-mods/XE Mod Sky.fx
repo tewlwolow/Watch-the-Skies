@@ -78,14 +78,14 @@ SkyVertOut CloudsVS(StatVertIn IN) {
 // Clouds rendering from XE Mod Sky by Dexter (vtastek) ported to MGE XE >= 0.16.0 and edited by tewlwolow
 
 // Controls the initial displacement when sampling cloud textures
-float disSample = 0.022;
+float disSample = 0.017;
 
 // Controls the displacement of the clouds. Higher = more 'fragmented'
-float dis1 = 2.6;
-float dis3 = 0.012;
+float dis1 = 2.8;
+float dis3 = 0.018;
 
 // Controls the time factor for displacement. Higher = faster
-float timeFactor = 0.003;
+float timeFactor = 0.0028;
 
 // Controls the further clouds colour saturation with sun ambient colour. Higher = more sun ambient colour influence
 float sunAmbMult = 2;
