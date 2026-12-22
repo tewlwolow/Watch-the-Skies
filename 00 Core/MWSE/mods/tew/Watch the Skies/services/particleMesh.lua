@@ -35,6 +35,10 @@ local weatherChecklist = {
 --------------------------------------------------------------------------------------
 
 function particleMesh.init()
+	if #particles.rain > 0 or #particles.snow > 0 then
+		return
+	end
+
 	if lfs.attributes(particlesPath, "mode") ~= "directory" then
 		debugLog("Particles path not found: " .. particlesPath)
 		return
@@ -66,6 +70,7 @@ function particleMesh.init()
 
 	for particleType, particleList in pairs(particles) do
 		for i, particle in ipairs(particleList) do
+			mwse.log(particle)
 			particleList[i] = tes3.loadMesh(
 				meshRoot
 				.. particleType
@@ -196,6 +201,8 @@ local function swapNode(particle)
 
 	local old = particle.object
 
+	particle.vanillaObject = particle.vanillaObject or old
+
 	particle.rainRoot:detachChild(old)
 
 	local new = newParticleMesh:clone()
@@ -205,6 +212,29 @@ local function swapNode(particle)
 	new.appCulled = old.appCulled
 
 	particle.object = new
+end
+
+--------------------------------------------------------------------------------------
+
+local function restoreNode(particle)
+	if not particle
+		or not particle.object
+		or not particle.vanillaObject
+		or not particle.rainRoot
+	then
+		return
+	end
+
+	local old = particle.object
+	local vanilla = particle.vanillaObject
+
+	particle.rainRoot:detachChild(old)
+	particle.rainRoot:attachChild(vanilla)
+
+	vanilla.appCulled = old.appCulled
+
+	particle.object = vanilla
+	particle.vanillaObject = nil
 end
 
 --------------------------------------------------------------------------------------
@@ -355,6 +385,21 @@ function particleMesh.stop()
 
 	swapQueue = nil
 	swapIndex = 1
+
+	local particleTables = {
+		WtC.particlesActive,
+		WtC.particlesInactive,
+	}
+
+	for _, particleTable in pairs(particleTables) do
+		for _, particle in pairs(particleTable) do
+			restoreNode(particle)
+		end
+	end
+
+	if WtC.sceneRainRoot then
+		WtC.sceneRainRoot:updateEffects()
+	end
 
 	newParticleMesh = nil
 	particleNode = nil
