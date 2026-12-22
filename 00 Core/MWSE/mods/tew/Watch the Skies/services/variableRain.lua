@@ -13,14 +13,16 @@ local colourKeys = {
     "fogSunriseColor", "fogDayColor", "fogSunsetColor",
 }
 
--- master rain data
+-- Master rain data
 local rainTypes = {
     { threshold = 500,  type = "light",  glare = 1.0, colourSource = 2 },
     { threshold = 1800, type = "medium", glare = 0.7, colourSource = 3 },
     { threshold = 2800, type = "heavy",  glare = 0.0, colourSource = 5 },
 }
--- quick lookup by name
+
+-- Quick lookup by name
 local rainLookup = {}
+
 for _, v in ipairs(rainTypes) do
     rainLookup[v.type] = v
 end
@@ -29,44 +31,62 @@ local defaultColors = nil
 
 function variableRain.getRainType(particleAmount)
     debugLog("Checking rain type for particleAmount = " .. tostring(particleAmount))
+
     for i = #rainTypes, 1, -1 do
         local r = rainTypes[i]
+
         if particleAmount >= r.threshold then
-            debugLog(string.format("Selected rain type: '%s' (glare: %.2f, threshold: %d)", r.type, r.glare, r.threshold))
+            debugLog(string.format(
+                "Selected rain type: '%s' (glare: %.2f, threshold: %d)",
+                r.type,
+                r.glare,
+                r.threshold
+            ))
+
             return r.type, r.glare
         end
     end
+
     local fallback = rainLookup.light
-    debugLog(string.format("Fallback to 'light' rain type (glare: %.2f)", fallback.glare))
+
+    debugLog(string.format(
+        "Fallback to 'light' rain type (glare: %.2f)",
+        fallback.glare
+    ))
+
     return fallback.type, fallback.glare
 end
 
 function variableRain.adjustColours(rainType)
     debugLog("Adjusting colours for rainType '" .. rainType .. "'")
 
-    local WtC        = tes3.worldController.weatherController
-    local srcIndex   = rainLookup[rainType].colourSource or 5
-    local src        = WtC.weathers[srcIndex]
-    local dst        = WtC.weathers[5]
+    local WtC = tes3.worldController.weatherController
+    local srcIndex = rainLookup[rainType].colourSource or 5
+    local src = WtC.weathers[srcIndex]
+    local dst = WtC.weathers[5]
 
-    local glare      = rainLookup[rainType].glare or defaultGlare
+    local glare = rainLookup[rainType].glare or defaultGlare
     local brightness = rainLookup[rainType].brightness or 0.85
-    local desat      = rainLookup[rainType].desaturation or 0.72
-    local t          = 0.55
+    local desat = rainLookup[rainType].desaturation or 0.72
+    local t = 0.55
 
     for _, key in ipairs(colourKeys) do
-        if src == dst then goto continue end
+        if src == dst then
+            goto continue
+        end
 
         local s = src[key]:copy()
         local d = dst[key]:copy()
 
         local org = d:copy()
 
-        -- === sRGB -> LCh (inline) ===
+        -- === sRGB -> LCh ===
         local function toLCh(c)
             local lin = {}
+
             for i = 1, 3 do
                 local v = c[i]
+
                 if v > 0.04045 then
                     lin[i] = ((v + 0.055) / 1.055) ^ 2.4
                 else
@@ -97,7 +117,10 @@ function variableRain.adjustColours(rainType)
 
             local C = math.sqrt(a * a + b * b)
             local H = math.deg(math.atan2(b, a))
-            if H < 0 then H = H + 360 end
+
+            if H < 0 then
+                H = H + 360
+            end
 
             return { L, C, H }
         end
@@ -138,15 +161,20 @@ function variableRain.adjustColours(rainType)
                     end
                 end
 
-                return { gamma(r), gamma(g), gamma(b2) }
+                return {
+                    gamma(r),
+                    gamma(g),
+                    gamma(b2),
+                }
             end
 
-            -- chroma binary search
+            -- Chroma binary search
             local low, high = 0, C
             local rgb = convert(L, C)
 
             for _ = 1, 16 do
                 local ok = true
+
                 for i = 1, 3 do
                     if rgb[i] < 0 or rgb[i] > 1 then
                         ok = false
@@ -160,7 +188,10 @@ function variableRain.adjustColours(rainType)
                     high = C
                 end
 
-                if math.abs(high - low) < 0.1 then break end
+                if math.abs(high - low) < 0.1 then
+                    break
+                end
+
                 C = 0.5 * (low + high)
                 rgb = convert(L, C)
             end
@@ -178,15 +209,21 @@ function variableRain.adjustColours(rainType)
         -- Hue shortest path
         local h1, h2 = sLCh[3], dLCh[3]
         local dh = h2 - h1
-        if dh > 180 then dh = dh - 360 end
-        if dh < -180 then dh = dh + 360 end
 
-        -- LCh lerp
+        if dh > 180 then
+            dh = dh - 360
+        end
+
+        if dh < -180 then
+            dh = dh + 360
+        end
+
+        -- LCh interpolation
         local L = math.lerp(sLCh[1], dLCh[1], t)
         local C = math.lerp(sLCh[2], dLCh[2], t)
         local H = h1 + dh * t
 
-        -- brightness + slight desaturation
+        -- Brightness and slight desaturation
         L = L * brightness
         C = C * desat
 
@@ -210,7 +247,9 @@ function variableRain.adjustColours(rainType)
 
     debugLog(string.format(
         "Applied %s rain colours from weather[%d], glare=%.2f",
-        rainType, srcIndex, glare
+        rainType,
+        srcIndex,
+        glare
     ))
 
     util.updateController()
@@ -218,17 +257,30 @@ end
 
 function variableRain.restoreDefaultRainColours()
     local WtC = tes3.worldController.weatherController
+
+    if not WtC then
+        debugLog("No weather controller available")
+        return
+    end
+
     local rainWeather = WtC.weathers[5]
+
     if not defaultColors then
         debugLog("No default colors saved; nothing to restore")
         return
     end
 
     debugLog("Restoring default sun, sky, and fog colors")
-    for name, col in pairs(defaultColors) do
-        rainWeather[name] = col
+
+    for _, key in ipairs(colourKeys) do
+        local col = defaultColors[key]
+
+        if col then
+            rainWeather[key] = col:copy()
+        end
     end
-    rainWeather.glareView = defaultGlare
+
+    rainWeather.glareView = defaultColors.glareView or defaultGlare
 
     util.updateController()
 end
@@ -240,6 +292,7 @@ function variableRain.storeDefaultRainColours()
     end
 
     local WtC = tes3.worldController.weatherController
+
     if not WtC then
         debugLog("No weather controller available")
         return
@@ -252,13 +305,9 @@ function variableRain.storeDefaultRainColours()
     }
 
     for _, key in ipairs(colourKeys) do
-        local c = rainWeather[key]
+        local col = rainWeather[key]
 
-        defaultColors[key] = {
-            r = c.r,
-            g = c.g,
-            b = c.b,
-        }
+        defaultColors[key] = col:copy()
     end
 
     debugLog("Stored default rain colours")
