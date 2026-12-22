@@ -166,7 +166,11 @@ function particleMesh.isValidWeather()
 	local current = WtC.currentWeather.name
 	local nextW = WtC.nextWeather and WtC.nextWeather.name
 
+	local extCell = common.getExteriorCell(tes3.player.cell)
+
 	return
+		(not extCell.region.id == "Othreleth Woods Region")
+		and
 		(current == "Rain"
 			or current == "Thunderstorm"
 			or current == "Snow")
