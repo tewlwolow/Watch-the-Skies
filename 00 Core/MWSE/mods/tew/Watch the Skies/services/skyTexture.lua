@@ -10,6 +10,8 @@ local WtC = tes3.worldController.weatherController
 local util = require("tew.Watch the Skies.util")
 local variableRain = require("tew.Watch the Skies.services.variableRain")
 
+local randomiseTimer
+
 --------------------------------------------------------------------------------------
 
 local skyTextures = {}
@@ -220,14 +222,35 @@ function skyTexture.init(params)
 	skyTexture.randomise(immediate)
 end
 
+function skyTexture.stopTimer()
+	if randomiseTimer then
+		randomiseTimer:cancel()
+		randomiseTimer = nil
+		debugLog("Sky texture timer stopped.")
+	end
+end
+
 function skyTexture.startTimer()
-	-- skyTexture.randomise() -- auto switch bug?
-	timer.start {
+	skyTexture.stopTimer()
+
+	randomiseTimer = timer.start {
 		duration = common.centralTimerDuration,
-		callback = skyTexture.randomise,
+		callback = function()
+			skyTexture.randomise()
+		end,
 		iterations = -1,
 		type = timer.game,
 	}
+end
+
+--------------------------------------------------------------------------------------
+-- Stop service, cancel timer and restore default textures
+--------------------------------------------------------------------------------------
+
+function skyTexture.stop()
+	skyTexture.stopTimer()
+	skyTexture.restoreDefaults()
+	debugLog("Sky texture service stopped.")
 end
 
 --------------------------------------------------------------------------------------

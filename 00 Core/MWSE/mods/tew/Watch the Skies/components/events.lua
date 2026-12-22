@@ -85,7 +85,7 @@ events.services.skyTexture = {
 		debugLog("Stopping skyTexture service...")
 		local skyTexture = require("tew.Watch the Skies.services.skyTexture")
 		unregisterEvents(events.services.skyTexture)
-		skyTexture.restoreDefaults()
+		skyTexture.stop()
 		debugLog("skyTexture service stopped.")
 	end,
 }
