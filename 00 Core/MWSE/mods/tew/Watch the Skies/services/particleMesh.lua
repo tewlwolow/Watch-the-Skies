@@ -21,6 +21,9 @@ local particlesPath = "Data Files\\Meshes\\" .. meshRoot
 local SNOW_POINT = 0.2
 local RAIN_POINT = 0.06
 
+local defaultRainMesh = "raindrop.nif"
+local defaultSnowMesh = "bm_snow_01.nif"
+
 local particles = {
 	["rain"] = {},
 	["snow"] = {},
@@ -70,7 +73,6 @@ function particleMesh.init()
 
 	for particleType, particleList in pairs(particles) do
 		for i, particle in ipairs(particleList) do
-			mwse.log(particle)
 			particleList[i] = tes3.loadMesh(
 				meshRoot
 				.. particleType
@@ -201,8 +203,6 @@ local function swapNode(particle)
 
 	local old = particle.object
 
-	particle.vanillaObject = particle.vanillaObject or old
-
 	particle.rainRoot:detachChild(old)
 
 	local new = newParticleMesh:clone()
@@ -216,25 +216,25 @@ end
 
 --------------------------------------------------------------------------------------
 
-local function restoreNode(particle)
+local function restoreNode(particle, defaultMesh)
 	if not particle
 		or not particle.object
-		or not particle.vanillaObject
 		or not particle.rainRoot
 	then
 		return
 	end
 
 	local old = particle.object
-	local vanilla = particle.vanillaObject
 
 	particle.rainRoot:detachChild(old)
+
+	local vanilla = defaultMesh:clone()
+
 	particle.rainRoot:attachChild(vanilla)
 
 	vanilla.appCulled = old.appCulled
 
 	particle.object = vanilla
-	particle.vanillaObject = nil
 end
 
 --------------------------------------------------------------------------------------
@@ -386,14 +386,29 @@ function particleMesh.stop()
 	swapQueue = nil
 	swapIndex = 1
 
-	local particleTables = {
-		WtC.particlesActive,
-		WtC.particlesInactive,
-	}
+	local particleType = weatherChecklist[WtC.currentWeather.name]
+	local defaultMeshName
 
-	for _, particleTable in pairs(particleTables) do
-		for _, particle in pairs(particleTable) do
-			restoreNode(particle)
+	if particleType == "rain" then
+		defaultMeshName = defaultRainMesh
+	elseif particleType == "snow" then
+		defaultMeshName = defaultSnowMesh
+	end
+
+	if defaultMeshName then
+		local defaultMesh = tes3.loadMesh(defaultMeshName)
+
+		if defaultMesh then
+			local particleTables = {
+				WtC.particlesActive,
+				WtC.particlesInactive,
+			}
+
+			for _, particleTable in pairs(particleTables) do
+				for _, particle in pairs(particleTable) do
+					restoreNode(particle, defaultMesh)
+				end
+			end
 		end
 	end
 
