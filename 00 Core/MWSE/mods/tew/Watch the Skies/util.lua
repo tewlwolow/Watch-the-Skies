@@ -27,6 +27,13 @@ function util.metadataMissing()
 	error(msg)
 end
 
+function util.isBlockedTamrielWeather(weatherName)
+	local region = tes3.getRegion(true)
+
+	return weatherName == "Snow"
+		and (not region or region.id == "Othreleth Woods Region")
+end
+
 function util.getRegionWeatherChances()
 	local seasonalChances = require("tew.Watch the Skies.components.seasonalChances")
 

@@ -46,19 +46,14 @@ function interiorTransitions.progress()
 		for _, w in ipairs(availableWeathers) do
 			cumulative = cumulative + w.chance
 			if roll <= cumulative then
-				newWeather = w.weather
-				break
+				WtC:switchTransition(w.weather)
+				debugLog("Weather randomised. New weather: " .. w.weather)
+				return
 			end
 		end
 	end
 
-	-- Switch only if the selected weather differs from the current one
-	if newWeather ~= nil and newWeather ~= currentWeather then
-		WtC:switchTransition(newWeather)
-		debugLog("Weather randomised. New weather: " .. WtC.nextWeather.index)
-	else
-		debugLog("Weather remains the same: " .. currentWeather)
-	end
+	debugLog("Weather remains the same: " .. currentWeather)
 end
 
 --------------------------------------------------------------------------------------

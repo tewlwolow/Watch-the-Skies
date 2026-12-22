@@ -41,6 +41,8 @@ events.services.particleMesh = {
 	stop = function()
 		debugLog("Stopping particleMesh service...")
 		unregisterEvents(events.services.particleMesh)
+		local particleMesh = require("tew.Watch the Skies.services.particleMesh")
+		particleMesh.stop()
 		debugLog("particleMesh service stopped.")
 	end,
 }

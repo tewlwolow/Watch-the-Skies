@@ -5,6 +5,7 @@ local particleMesh = {}
 local common = require("tew.Watch the Skies.components.common")
 local debugLog = common.debugLog
 local WtC = tes3.worldController.weatherController
+local util = require("tew.Watch the Skies.util")
 
 local newParticleMesh
 local particleNode
@@ -166,11 +167,13 @@ function particleMesh.isValidWeather()
 	local current = WtC.currentWeather.name
 	local nextW = WtC.nextWeather and WtC.nextWeather.name
 
-	local extCell = common.getExteriorCell(tes3.player.cell)
+	if util.isBlockedTamrielWeather(current)
+		or (nextW and util.isBlockedTamrielWeather(nextW))
+	then
+		return false
+	end
 
 	return
-		(not extCell.region.id == "Othreleth Woods Region")
-		and
 		(current == "Rain"
 			or current == "Thunderstorm"
 			or current == "Snow")
@@ -300,10 +303,23 @@ function particleMesh.particleMeshChecker()
 			weatherChecklist[weatherNow.name]
 
 		if particleWeatherType ~= nil then
+			if util.isBlockedTamrielWeather(WtC.currentWeather.name)
+				or util.isBlockedTamrielWeather(weatherNow.name)
+			then
+				return
+			end
+
 			timer.start {
 				duration = 0.2,
 
 				callback = function()
+					if not particleMesh.isValidWeather()
+						or (particleWeatherType == "snow"
+							and util.isBlockedTamrielWeather("Snow"))
+					then
+						return
+					end
+
 					particleMesh.changeParticleMesh(
 						particleWeatherType
 					)
@@ -319,11 +335,35 @@ function particleMesh.particleMeshChecker()
 			weatherChecklist[weatherNow.name]
 
 		if particleWeatherType ~= nil then
+			if util.isBlockedTamrielWeather(weatherNow.name) then
+				return
+			end
+
 			particleMesh.changeParticleMesh(
 				particleWeatherType
 			)
 		end
 	end
+end
+
+--------------------------------------------------------------------------------------
+-- Stop pending particle mesh swaps
+--------------------------------------------------------------------------------------
+
+function particleMesh.stop()
+	event.unregister(tes3.event.enterFrame, processSwapQueue)
+
+	swapQueue = nil
+	swapIndex = 1
+
+	newParticleMesh = nil
+	particleNode = nil
+
+	frameCounter = 0
+
+	lastColours.r = -1
+	lastColours.g = -1
+	lastColours.b = -1
 end
 
 --------------------------------------------------------------------------------------

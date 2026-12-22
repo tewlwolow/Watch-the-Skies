@@ -95,15 +95,28 @@ end
 
 function skyTexture.randomise(immediate)
 	local weatherNow = WtC and WtC.currentWeather
-	if WtC.nextWeather then return end
+	local nextWeather = WtC.nextWeather
+
+	if nextWeather then return end
+
+	local blockedWeather =
+		weatherNow
+		and util.isBlockedTamrielWeather(weatherNow.name)
+
+	if blockedWeather then
+		debugLog("Skipping active sky texture randomisation for blocked Tamriel weather.")
+	end
 
 	debugLog("Starting cloud texture randomisation.")
 
 	local currentTexture = weatherNow.cloudTexture
 
 	for index, weather in ipairs(WtC.weathers) do
-		-- Skip the currently active weather if not immediate
-		if weatherNow and weatherNow.index == index and not immediate then
+		-- Skip the currently active weather if not immediate or blocked by Tamriel weather restrictions
+		if weatherNow
+			and weatherNow.index == index
+			and (not immediate or blockedWeather)
+		then
 			goto continue
 		end
 
