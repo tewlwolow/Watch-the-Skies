@@ -67,29 +67,6 @@ events.services.particleAmount = {
 	end,
 }
 
--- skyTexture
-events.services.skyTexture = {
-	init = function()
-		debugLog("Initialising skyTexture service...")
-		local skyTexture = require("tew.Watch the Skies.services.skyTexture")
-		registerEvents(events.services.skyTexture, {
-			{ event = tes3.event.loaded,                  func = skyTexture.startTimer, opts = { priority = -250 } },
-			{ event = tes3.event.loaded,                  func = skyTexture.randomise,  opts = { priority = -250 } },
-			{ event = tes3.event.cellChanged,             func = skyTexture.randomise,  opts = { priority = -250 } },
-			{ event = tes3.event.weatherChangedImmediate, func = skyTexture.randomise,  opts = { priority = -250 } },
-		})
-		skyTexture.init({ immediate = true })
-		debugLog("skyTexture service initialized.")
-	end,
-	stop = function()
-		debugLog("Stopping skyTexture service...")
-		local skyTexture = require("tew.Watch the Skies.services.skyTexture")
-		unregisterEvents(events.services.skyTexture)
-		skyTexture.stop()
-		debugLog("skyTexture service stopped.")
-	end,
-}
-
 -- variableRain service
 events.services.variableRain = {
 	init = function()
@@ -122,13 +99,38 @@ events.services.variableRain = {
 
 		-- skyTexture hook
 		local config = require("tew.Watch the Skies.config")
-		if not config.skyTexture then
-			return
+		if not config.skyTexture or not config.modEnabled then
+			goto continue
+		else
+			local skyTexture = require("tew.Watch the Skies.services.skyTexture")
+			skyTexture.randomise(true)
 		end
-		local skyTexture = require("tew.Watch the Skies.services.skyTexture")
-		skyTexture.randomise(true)
 
+		:: continue ::
 		debugLog("variableRain service stopped: all weather colours restored")
+	end,
+}
+
+-- skyTexture
+events.services.skyTexture = {
+	init = function()
+		debugLog("Initialising skyTexture service...")
+		local skyTexture = require("tew.Watch the Skies.services.skyTexture")
+		registerEvents(events.services.skyTexture, {
+			{ event = tes3.event.loaded,                  func = skyTexture.startTimer, opts = { priority = -250 } },
+			{ event = tes3.event.loaded,                  func = skyTexture.randomise,  opts = { priority = -250 } },
+			{ event = tes3.event.cellChanged,             func = skyTexture.randomise,  opts = { priority = -250 } },
+			{ event = tes3.event.weatherChangedImmediate, func = skyTexture.randomise,  opts = { priority = -250 } },
+		})
+		skyTexture.init({ immediate = true })
+		debugLog("skyTexture service initialized.")
+	end,
+	stop = function()
+		debugLog("Stopping skyTexture service...")
+		local skyTexture = require("tew.Watch the Skies.services.skyTexture")
+		unregisterEvents(events.services.skyTexture)
+		skyTexture.stop()
+		debugLog("skyTexture service stopped.")
 	end,
 }
 
