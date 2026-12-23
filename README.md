@@ -30,6 +30,3 @@ You can find the previous mod iterations here:
 -  [Watch-the-Skies-old](https://github.com/tewlwolow/Watch-the-Skies-old)
 
 ## :heavy_check_mark: Feature Tracker
-
-> - [ ] Control cloud shader through Lua (remove in foggy)
-> - [ ] Look into fog settings (sin to simulate movement?)
