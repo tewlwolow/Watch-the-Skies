@@ -8,10 +8,12 @@ local WtC = tes3.worldController.weatherController
 local util = require("tew.Watch the Skies.util")
 
 local newParticleMesh
-local particleNode
+local currentParticleType
+local particleMaterials = {}
 
-local swapQueue = nil
+local swapQueue = {}
 local swapIndex = 1
+local transitionGeneration = 0
 
 local meshRoot = "tew\\Watch the Skies\\particles\\"
 local particlesPath = "Data Files\\Meshes\\" .. meshRoot
@@ -37,6 +39,48 @@ local weatherChecklist = {
 
 --------------------------------------------------------------------------------------
 
+local function invalidateTransition()
+	transitionGeneration = transitionGeneration + 1
+
+	event.unregister(
+		tes3.event.enterFrame,
+		particleMesh.processSwapQueue
+	)
+
+	for i = #swapQueue, 1, -1 do
+		swapQueue[i] = nil
+	end
+
+	swapIndex = 1
+
+	return transitionGeneration
+end
+
+--------------------------------------------------------------------------------------
+
+local function validateParticleMesh(mesh, meshName)
+	if not mesh then
+		debugLog("Failed to load particle mesh: " .. meshName)
+		return false
+	end
+
+	local node = mesh:getObjectByName("tew_particle")
+
+	if not node then
+		debugLog("Missing tew_particle node: " .. meshName)
+		return false
+	end
+
+	if not node.materialProperty then
+		debugLog("Missing material property: " .. meshName)
+		return false
+	end
+
+	return true
+end
+
+--------------------------------------------------------------------------------------
+
 function particleMesh.init()
 	if #particles.rain > 0 or #particles.snow > 0 then
 		return
@@ -53,18 +97,39 @@ function particleMesh.init()
 			and particleTypeFolder ~= "."
 		then
 			if particles[particleTypeFolder] then
-				for particle in lfs.dir(
-					particlesPath .. "\\" .. particleTypeFolder
-				) do
-					if particle
-						and particle ~= ".."
-						and particle ~= "."
-						and string.endswith(particle:lower(), ".nif")
-					then
-						table.insert(
-							particles[particleTypeFolder],
-							particle
-						)
+				local folderPath = particlesPath .. "\\" .. particleTypeFolder
+
+				if lfs.attributes(folderPath, "mode") ~= "directory" then
+					debugLog("Particle folder not found: " .. folderPath)
+				else
+					local filenames = {}
+
+					for particle in lfs.dir(folderPath) do
+						if particle
+							and particle ~= ".."
+							and particle ~= "."
+							and string.endswith(particle:lower(), ".nif")
+						then
+							table.insert(filenames, particle)
+						end
+					end
+
+					table.sort(filenames)
+
+					for _, particle in ipairs(filenames) do
+						local meshName = meshRoot
+							.. particleTypeFolder
+							.. "\\"
+							.. particle
+
+						local mesh = tes3.loadMesh(meshName)
+
+						if validateParticleMesh(mesh, meshName) then
+							table.insert(
+								particles[particleTypeFolder],
+								mesh
+							)
+						end
 					end
 				end
 			end
@@ -72,14 +137,13 @@ function particleMesh.init()
 	end
 
 	for particleType, particleList in pairs(particles) do
-		for i, particle in ipairs(particleList) do
-			particleList[i] = tes3.loadMesh(
-				meshRoot
-				.. particleType
-				.. "\\"
-				.. particle
-			)
-		end
+		debugLog(
+			"Loaded "
+			.. #particleList
+			.. " "
+			.. particleType
+			.. " particle meshes"
+		)
 	end
 end
 
@@ -123,6 +187,17 @@ local lastColours = {
 	b = -1,
 }
 
+local function applyParticleColour(materialProperty, colours)
+	if not materialProperty then
+		return
+	end
+
+	materialProperty.emissive = colours
+	materialProperty.specular = colours
+	materialProperty.diffuse = colours
+	materialProperty.ambient = colours
+end
+
 function particleMesh.reColourParticleMesh()
 	frameCounter = frameCounter + 1
 
@@ -152,19 +227,8 @@ function particleMesh.reColourParticleMesh()
 	lastColours.g = colours.g
 	lastColours.b = colours.b
 
-	if not particleNode then
-		particleNode = newParticleMesh:getObjectByName("tew_particle")
-	end
-
-	if particleNode then
-		local materialProperty = particleNode.materialProperty
-
-		if materialProperty then
-			materialProperty.emissive = colours
-			materialProperty.specular = colours
-			materialProperty.diffuse = colours
-			materialProperty.ambient = colours
-		end
+	for _, materialProperty in pairs(particleMaterials) do
+		applyParticleColour(materialProperty, colours)
 	end
 end
 
@@ -202,16 +266,22 @@ local function swapNode(particle)
 	end
 
 	local old = particle.object
-
-	particle.rainRoot:detachChild(old)
-
 	local new = newParticleMesh:clone()
 
-	particle.rainRoot:attachChild(new)
-
+	new:copyTransforms(old)
 	new.appCulled = old.appCulled
 
+	local particleNode = new:getObjectByName("tew_particle")
+	local materialProperty = particleNode and particleNode.materialProperty
+
+	particle.rainRoot:detachChild(old)
+	particle.rainRoot:attachChild(new)
+
 	particle.object = new
+
+	if materialProperty then
+		particleMaterials[particle] = materialProperty
+	end
 end
 
 --------------------------------------------------------------------------------------
@@ -225,25 +295,28 @@ local function restoreNode(particle, defaultMesh)
 	end
 
 	local old = particle.object
-
-	particle.rainRoot:detachChild(old)
-
 	local vanilla = defaultMesh:clone()
 
-	particle.rainRoot:attachChild(vanilla)
-
+	vanilla:copyTransforms(old)
 	vanilla.appCulled = old.appCulled
 
+	particle.rainRoot:detachChild(old)
+	particle.rainRoot:attachChild(vanilla)
+
 	particle.object = vanilla
+	particleMaterials[particle] = nil
 end
 
 --------------------------------------------------------------------------------------
 
 local BATCH_SIZE = 20
 
-local function processSwapQueue()
-	if not swapQueue then
-		event.unregister(tes3.event.enterFrame, processSwapQueue)
+function particleMesh.processSwapQueue()
+	if swapIndex > #swapQueue then
+		event.unregister(
+			tes3.event.enterFrame,
+			particleMesh.processSwapQueue
+		)
 		return
 	end
 
@@ -264,9 +337,15 @@ local function processSwapQueue()
 			WtC.sceneRainRoot:updateEffects()
 		end
 
-		event.unregister(tes3.event.enterFrame, processSwapQueue)
+		event.unregister(
+			tes3.event.enterFrame,
+			particleMesh.processSwapQueue
+		)
 
-		swapQueue = nil
+		for i = #swapQueue, 1, -1 do
+			swapQueue[i] = nil
+		end
+
 		swapIndex = 1
 	end
 end
@@ -276,7 +355,7 @@ end
 --------------------------------------------------------------------------------------
 
 function particleMesh.changeParticleMesh(particleType)
-	event.unregister(tes3.event.enterFrame, processSwapQueue)
+	invalidateTransition()
 
 	local particleList = particles[particleType]
 
@@ -290,18 +369,18 @@ function particleMesh.changeParticleMesh(particleType)
 	end
 
 	newParticleMesh = table.choice(particleList)
+	currentParticleType = particleType
 
-	particleNode = nil
+	particleMaterials = {}
+
+	frameCounter = 0
 	lastColours.r = -1
 	lastColours.g = -1
 	lastColours.b = -1
 
-	swapQueue = {}
-	swapIndex = 1
-
 	local particleTables = {
 		WtC.particlesActive,
-		-- WtC.particlesInactive,
+		WtC.particlesInactive,
 	}
 
 	for _, particleTable in pairs(particleTables) do
@@ -310,7 +389,10 @@ function particleMesh.changeParticleMesh(particleType)
 		end
 	end
 
-	event.register(tes3.event.enterFrame, processSwapQueue)
+	event.register(
+		tes3.event.enterFrame,
+		particleMesh.processSwapQueue
+	)
 
 	debugLog(
 		"Particle mesh changed (batched swap, "
@@ -336,13 +418,20 @@ function particleMesh.particleMeshChecker()
 			if util.isBlockedTamrielWeather(WtC.currentWeather.name)
 				or util.isBlockedTamrielWeather(weatherNow.name)
 			then
+				invalidateTransition()
 				return
 			end
 
+			local generation = invalidateTransition()
+
 			timer.start {
-				duration = 0.2,
+				duration = 0.3,
 
 				callback = function()
+					if generation ~= transitionGeneration then
+						return
+					end
+
 					if not particleMesh.isValidWeather()
 						or (particleWeatherType == "snow"
 							and util.isBlockedTamrielWeather("Snow"))
@@ -357,6 +446,8 @@ function particleMesh.particleMeshChecker()
 
 				type = timer.game,
 			}
+		else
+			invalidateTransition()
 		end
 	else
 		weatherNow = WtC.currentWeather
@@ -366,6 +457,7 @@ function particleMesh.particleMeshChecker()
 
 		if particleWeatherType ~= nil then
 			if util.isBlockedTamrielWeather(weatherNow.name) then
+				invalidateTransition()
 				return
 			end
 
@@ -374,6 +466,8 @@ function particleMesh.particleMeshChecker()
 			particleMesh.changeParticleMesh(
 				particleWeatherType
 			)
+		else
+			invalidateTransition()
 		end
 	end
 end
@@ -383,10 +477,7 @@ end
 --------------------------------------------------------------------------------------
 
 function particleMesh.stop()
-	event.unregister(tes3.event.enterFrame, processSwapQueue)
-
-	swapQueue = nil
-	swapIndex = 1
+	invalidateTransition()
 
 	local particleType = weatherChecklist[WtC.currentWeather.name]
 	local defaultMeshName
@@ -419,7 +510,8 @@ function particleMesh.stop()
 	end
 
 	newParticleMesh = nil
-	particleNode = nil
+	currentParticleType = nil
+	particleMaterials = {}
 
 	frameCounter = 0
 
