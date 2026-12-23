@@ -124,9 +124,8 @@ mainPage:createYesNoButton {
 }
 mainPage:createYesNoButton {
     label = "Enable randomised rain and snow particle meshes?",
-    description = "Randomises the shapes of rain and snow particles for visual variety. Requires restart.",
+    description = "Randomises the shapes of rain and snow particles for visual variety.",
     variable = registerVariable("particleMesh"),
-    restartRequired = true,
 }
 mainPage:createYesNoButton {
     label = "Enable variable fog?",
