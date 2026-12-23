@@ -301,7 +301,7 @@ function particleMesh.changeParticleMesh(particleType)
 
 	local particleTables = {
 		WtC.particlesActive,
-		WtC.particlesInactive,
+		-- WtC.particlesInactive,
 	}
 
 	for _, particleTable in pairs(particleTables) do

@@ -1,3 +1,15 @@
+--[[
+[Weather Rain] change these:
+Rain Diameter=1200
+Max Raindrops=1500
+[Weather Thunderstorm] change these:
+Rain Diameter=1200
+Max Raindrops=3000
+[Weather Snow] change these:
+Snow Diameter=1600
+Max Snowflakes=1500
+]]
+
 local particleAmount = {}
 
 --------------------------------------------------------------------------------------
@@ -12,27 +24,55 @@ local allowedIndexes = { 5, 6, 9 }
 
 local particleAmountData = {
 	[5] = {
+		800,
+		900,
+		1000,
+		1200,
+
 		1500,
-		1550,
+		1700,
+		1900,
+		2000,
+
+		2100,
+		2400,
+		2500,
+		2600,
+	},
+	[6] = {
 		1600,
 		1700,
-		1800,
-
+		1900,
 		2000,
-		2200,
-		2400,
-		2600,
-		2800,
 
+		2500,
+		2700,
 		3000,
+		3100,
+
 		3200,
-		3900,
-		4100,
-		4300,
+		3500,
+		3700,
+		4000,
 	},
-	[6] = { 1700, 1750, 1800, 1850, 1900, 1950, 2000, 2050, 2100, 2150, 2200, 2300, 2400, 2500, 2600, 2750, 2800, 3000, 3500, 4000, 4500 },
-	[9] = { 2000, 2100, 2300, 2500, 2800, 3000, 3300, 3500 },
+	[9] = {
+		800,
+		900,
+		1000,
+		1200,
+
+		1500,
+		1700,
+		1900,
+		2000,
+
+		2100,
+		2400,
+		2500,
+		2600,
+	},
 }
+
 
 local defaultValues = {}
 
@@ -69,9 +109,9 @@ function particleAmount.init()
 	particleAmount.storeDefaults()
 	-- Make sure we have a baseline to start with --
 	-- Compatible with MCP particle occlusion feature --
-	WtC.weathers[5].particleRadius = 1500
-	WtC.weathers[6].particleRadius = 1700
-	WtC.weathers[9].particleRadius = 2000
+	WtC.weathers[5].particleRadius = 1200
+	WtC.weathers[6].particleRadius = 1200
+	WtC.weathers[9].particleRadius = 1600
 	particleAmount.randomise()
 end
 

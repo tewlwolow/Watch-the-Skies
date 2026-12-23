@@ -29,9 +29,42 @@ end
 
 function util.isBlockedTamrielWeather(weatherName)
 	local region = tes3.getRegion(true)
+	if not region then
+		return false
+	end
 
-	return weatherName == "Snow"
-		and (not region or region.id == "Othreleth Woods Region")
+	local regionID = region.id
+	local extCell = tes3.getPlayerCell()
+
+	return
+		(
+			weatherName == "Snow"
+			and (
+				regionID == "Othreleth Woods Region"
+				or regionID == "Thirr Valley Region"
+				or regionID == "Aanthirin Region"
+				or regionID == "Shipal-Shin Region"
+				or (regionID == "Armun Ashlands Region" and extCell.gridX > -11)
+			)
+		)
+		or (
+			weatherName == "Ashstorm"
+			and (
+				regionID == "Shipal-Shin Region"
+				or (
+					(regionID == "Othreleth Woods Region"
+						or regionID == "Thirr Valley Region")
+					and extCell.gridY < -39
+				)
+				or regionID == "Abecean Sea Region"
+				or regionID == "Stirk Isle Region"
+				or regionID == "Gold Coast Region"
+				or regionID == "Gilded Hills Region"
+				or regionID == "Dasek Marsh Region"
+				or regionID == "Kvetchi Pass Region"
+				or regionID == "Colovian Highlands Region"
+			)
+		)
 end
 
 function util.getRegionWeatherChances()

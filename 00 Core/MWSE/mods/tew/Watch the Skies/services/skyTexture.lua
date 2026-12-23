@@ -107,6 +107,7 @@ function skyTexture.randomise(immediate)
 
 	if blockedWeather then
 		debugLog("Skipping active sky texture randomisation for blocked Tamriel weather.")
+		return
 	end
 
 	debugLog("Starting cloud texture randomisation.")

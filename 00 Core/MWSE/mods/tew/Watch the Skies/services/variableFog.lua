@@ -2,9 +2,18 @@ local variableFog         = {}
 
 --------------------------------------------------------------------------------------
 local common              = require("tew.Watch the Skies.components.common")
+local util                = require("tew.Watch the Skies.util")
 local debugLog            = common.debugLog
 local seasonalChances     = require("tew.Watch the Skies.components.seasonalChances")
 local lastRegion
+
+--------------------------------------------------------------------------------------
+-- WEATHER NAMES
+--------------------------------------------------------------------------------------
+local weatherNames        = {
+    [6] = "Ashstorm",
+    [8] = "Snow",
+}
 
 --------------------------------------------------------------------------------------
 -- BASE FOG
@@ -88,7 +97,7 @@ local function applyRandomVariation(value, variationPercent)
 end
 
 --------------------------------------------------------------------------------------
--- APPLY FOG
+-- APPLY FOG TO WEATHER
 --------------------------------------------------------------------------------------
 local function applyFogToWeather(weatherIndex, region)
     local preset = defaultFog[weatherIndex]
@@ -161,23 +170,33 @@ local function applyFogToWeather(weatherIndex, region)
 end
 
 --------------------------------------------------------------------------------------
--- WEATHER CHANGE HANDLER
+-- APPLY FOG
 --------------------------------------------------------------------------------------
 function variableFog.applyFog()
     local region = tes3.getRegion(true)
 
     for weatherIndex in pairs(defaultFog) do
-        applyFogToWeather(weatherIndex, region)
+        local weatherName = weatherNames[weatherIndex]
+
+        if not weatherName or not util.isBlockedTamrielWeather(weatherName) then
+            applyFogToWeather(weatherIndex, region)
+        else
+            debugLog("Skipping fog variation for blocked Tamriel weather.")
+        end
     end
 end
 
+--------------------------------------------------------------------------------------
+-- CELL CHANGE HANDLER
+--------------------------------------------------------------------------------------
 function variableFog.onCellChanged(e)
     if not (e and e.cell) then return end
+
     local region = tes3.getRegion(true)
-    if region ~= lastRegion then
-        variableFog.applyFog()
-        lastRegion = region
-    end
+    if region == lastRegion then return end
+
+    lastRegion = region
+    variableFog.applyFog()
 end
 
 --------------------------------------------------------------------------------------
