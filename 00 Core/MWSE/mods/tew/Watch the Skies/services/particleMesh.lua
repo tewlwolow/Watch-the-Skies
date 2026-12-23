@@ -313,7 +313,7 @@ function particleMesh.changeParticleMesh(particleType)
 	event.register(tes3.event.enterFrame, processSwapQueue)
 
 	debugLog(
-		"Rain mesh changed (batched swap, "
+		"Particle mesh changed (batched swap, "
 		.. #swapQueue
 		.. " particles)"
 	)
@@ -368,6 +368,8 @@ function particleMesh.particleMeshChecker()
 			if util.isBlockedTamrielWeather(weatherNow.name) then
 				return
 			end
+
+			debugLog("Preparing to change particles for: " .. weatherNow.name)
 
 			particleMesh.changeParticleMesh(
 				particleWeatherType
