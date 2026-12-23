@@ -133,6 +133,18 @@ mainPage:createYesNoButton {
     variable = registerVariable("variableFog"),
 }
 
+-- =========================
+-- Atmosphere
+-- =========================
+
+mainPage:createCategory { label = "Atmosphere:" }
+
+mainPage:createYesNoButton {
+    label = "Enable rainbows?",
+    description = "Enables the MGE XE rainbow shader. Rain and thunderstorm particle amounts determine rainbow strength. Residual wetness fades after rainfall.",
+    variable = registerVariable("rainbows"),
+}
+
 -- onClose: start/stop only changed services + handle vanilla textures
 template.onClose = function()
     local oldConfig = mwse.loadConfig(configPath) or {}

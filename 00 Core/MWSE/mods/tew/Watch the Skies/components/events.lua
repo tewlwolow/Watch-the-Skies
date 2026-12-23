@@ -257,4 +257,31 @@ events.services.variableFog = {
 	end,
 }
 
+-- rainbows
+events.services.rainbows = {
+	init = function()
+		debugLog("Initialising rainbows service...")
+
+		local svc = require("tew.Watch the Skies.services.rainbows")
+		svc.init()
+
+		registerEvents(events.services.rainbows, {
+			{ event = tes3.event.simulate, func = svc.update },
+		})
+
+		debugLog("rainbows service initialized.")
+	end,
+
+	stop = function()
+		debugLog("Stopping rainbows service...")
+
+		unregisterEvents(events.services.rainbows)
+
+		local svc = require("tew.Watch the Skies.services.rainbows")
+		svc.stop()
+
+		debugLog("rainbows service stopped.")
+	end,
+}
+
 return events
