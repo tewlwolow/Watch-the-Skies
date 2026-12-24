@@ -5,7 +5,32 @@ local debugLog = common.debugLog
 
 local SHADER_NAME = "tew_auroras"
 
--- Aurora opacity by weather type.
+--------------------------------------------------------------------------------------
+-- Settings
+--------------------------------------------------------------------------------------
+
+-- Same latitude range as seasonalDaytime.
+local SOUTH_Y = -400000
+local NORTH_Y = 225000
+
+-- Chance of an aurora on any given night, from the far south to the far north.
+local CHANCE_SOUTH = 0.03
+local CHANCE_NORTH = 0.85
+
+-- A geomagnetic storm pushes the whole display "north" for one night.
+local STORM_CHANCE = 0.07
+local STORM_BOOST = 0.30
+
+-- Testing: set to true to force an aurora, or give a latitude from 0 to 1.
+local FORCE_AURORA = false
+local FORCE_LATITUDE = nil
+
+-- Seconds (roughly) for changes to fade in.
+local FADE_TIME = 6.0
+
+-- Must match the speed you like in the shader.
+local BASE_SPEED = 0.035
+
 local OPACITY_BY_WEATHER = {
     [tes3.weather.clear] = 1.0,
     [tes3.weather.cloudy] = 0.65,
@@ -16,12 +41,25 @@ local OPACITY_BY_WEATHER = {
 local RAIN_MIN_OPACITY = 0.0
 local RAIN_MAX_OPACITY = 0.75
 
+--------------------------------------------------------------------------------------
+-- State
+--------------------------------------------------------------------------------------
+
 local shader
 local weatherController
 local lastWritten = {}
+local current = {}
+local target = {}
+local latitude = 0.5
+local phase = 0.0
+local sinceUpdate = 0.0
 
 local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
+end
+
+local function lerp(a, b, t)
+    return a + (b - a) * t
 end
 
 local function getShader()
@@ -30,15 +68,8 @@ local function getShader()
     end
 
     if not shader then
-        shader = mge.shaders.find({
-            name = SHADER_NAME,
-        })
-
-        if not shader then
-            shader = mge.shaders.load({
-                name = SHADER_NAME,
-            })
-        end
+        shader = mge.shaders.find({ name = SHADER_NAME })
+            or mge.shaders.load({ name = SHADER_NAME })
     end
 
     if shader then
@@ -69,46 +100,139 @@ local function setShaderVariable(name, value)
     return true
 end
 
-local function getAuroraOpacity(weather)
+local function getWeatherOpacity(weather)
     if not weather then
         return 0.0
     end
 
-    local weatherIndex = weather.index
-
-    -- Clear, cloudy and foggy weather.
-    local opacity = OPACITY_BY_WEATHER[weatherIndex]
-
-    if opacity ~= nil then
+    local opacity = OPACITY_BY_WEATHER[weather.index]
+    if opacity then
         return opacity
     end
 
-    -- Rain: use glareView as the visibility factor.
-    if weatherIndex == tes3.weather.rain then
+    if weather.index == tes3.weather.rain then
         local glareView = clamp(weather.glareView or 0.0, 0.0, 1.0)
-
-        return RAIN_MIN_OPACITY
-            + glareView * (RAIN_MAX_OPACITY - RAIN_MIN_OPACITY)
+        return lerp(RAIN_MIN_OPACITY, RAIN_MAX_OPACITY, glareView)
     end
 
-    -- All other weather types suppress auroras.
     return 0.0
 end
 
+-- 0 = far south, 1 = far north. Interiors keep the last exterior value.
+local function updateLatitude()
+    local cell = tes3.player.cell
+    if cell and not cell.isInterior then
+        latitude = clamp((tes3.player.position.y - SOUTH_Y) / (NORTH_Y - SOUTH_Y), 0.0, 1.0)
+    end
+    return FORCE_LATITUDE or latitude
+end
+
+-- One set of dice per night (noon to noon), stored in the save.
+local function getNight()
+    local wc = tes3.worldController
+    local night = math.floor((wc.daysPassed.value * 24 + wc.hour.value - 12) / 24)
+    local data = tes3.player.data
+
+    if not data.tewAurora or data.tewAurora.night ~= night then
+        data.tewAurora = {
+            night = night,
+            roll = math.random(),
+            power = lerp(0.75, 1.15, math.random()),
+            storm = math.random() < STORM_CHANCE,
+        }
+        debugLog(string.format("Auroras: new night, roll %.2f, power %.2f, storm %s.",
+            data.tewAurora.roll, data.tewAurora.power, tostring(data.tewAurora.storm)))
+    end
+
+    return data.tewAurora
+end
+
+local function updateTargets()
+    local night = getNight()
+    local lat = updateLatitude()
+
+    if night.storm then
+        lat = math.min(1.0, lat + STORM_BOOST)
+    end
+
+    -- The same roll is checked wherever you are, so travelling north
+    -- can reveal an aurora and travelling south can lose it.
+    local chance = lerp(CHANCE_SOUTH, CHANCE_NORTH, lat ^ 2.2)
+    local active = FORCE_AURORA or night.roll < chance
+
+    weatherController = weatherController or tes3.worldController.weatherController
+    local weather = weatherController and weatherController.currentWeather
+
+    -- Most of the change happens between mid-Vvardenfell and Solstheim.
+    local north = clamp((lat - 0.35) / 0.60, 0.0, 1.0)
+
+    target.auroraVisibility = active and getWeatherOpacity(weather) or 0.0
+    target.auroraIntensity = lerp(0.75, 1.15, north) * night.power
+    target.auroraAmount = north
+    -- Elevation of the curtains: low on the horizon in the south.
+    target.auroraBottom = lerp(2.0, 21.0, north)
+    target.auroraTop = lerp(28.0, 58.0, north)
+    target.auroraRedShift = clamp(1.0 - north * 1.8, 0.0, 0.85)
+    target.auroraDistortion = lerp(0.6, 1.3, north)
+    target.auroraWeirdness = lerp(0.25, 1.35, north) * (night.storm and 1.3 or 1.0)
+    target.activity = lerp(0.6, 1.7, north) * (night.storm and 1.4 or 1.0)
+end
+
+local function apply(blend)
+    for name, value in pairs(target) do
+        current[name] = lerp(current[name] or value, value, blend)
+        -- Snap once close, so we stop writing tiny changes.
+        if math.abs(current[name] - value) < 0.001 then
+            current[name] = value
+        end
+        if name ~= "activity" then
+            setShaderVariable(name, current[name])
+        end
+    end
+end
+
+local function onEnterFrame(e)
+    if not tes3.player then
+        return
+    end
+
+    sinceUpdate = sinceUpdate + e.delta
+    if sinceUpdate >= 1.0 then
+        sinceUpdate = 0.0
+        updateTargets()
+    end
+
+    apply(math.min(1.0, e.delta / FADE_TIME))
+
+    -- Changing auroraSpeed directly would make the sky jump, so the
+    -- extra (or reduced) movement is added up here instead.
+    phase = phase + e.delta * BASE_SPEED * ((current.activity or 1.0) - 1.0)
+    setShaderVariable("auroraPhase", phase)
+end
+
+--------------------------------------------------------------------------------------
+
 function auroras.init()
     weatherController = tes3.worldController.weatherController
-
     shader = nil
     lastWritten = {}
+    current = {}
+    target = {}
+    sinceUpdate = 0.0
 
     if not getShader() then
         debugLog("Auroras: unable to find or load MGE XE shader.")
         return
     end
 
-    debugLog("Auroras: shader loaded and enabled.")
+    setShaderVariable("auroraSpeed", BASE_SPEED)
+
+    if not event.isRegistered("enterFrame", onEnterFrame) then
+        event.register("enterFrame", onEnterFrame)
+    end
 
     auroras.update()
+    debugLog("Auroras: shader loaded and enabled.")
 end
 
 function auroras.update()
@@ -116,39 +240,31 @@ function auroras.update()
         return
     end
 
-    weatherController = weatherController
-        or tes3.worldController.weatherController
+    local first = next(current) == nil
+    updateTargets()
 
-    if not weatherController then
-        setShaderVariable("auroraVisibility", 0.0)
-        return
+    -- No fade right after loading.
+    if first then
+        apply(1.0)
     end
-
-    -- Always use current weather, not nextWeather.
-    local weather = weatherController.currentWeather
-
-    local opacity = getAuroraOpacity(weather)
-
-    setShaderVariable(
-        "auroraVisibility",
-        clamp(opacity, 0.0, 1.0)
-    )
 end
 
 function auroras.stop()
+    if event.isRegistered("enterFrame", onEnterFrame) then
+        event.unregister("enterFrame", onEnterFrame)
+    end
+
     if shader then
-        local variables = shader.variables
-
-        if variables and variables.auroraVisibility == "f" then
-            shader.auroraVisibility = 0.0
-        end
-
+        lastWritten = {}
+        setShaderVariable("auroraVisibility", 0.0)
         shader.enabled = false
     end
 
     shader = nil
     weatherController = nil
     lastWritten = {}
+    current = {}
+    target = {}
 
     debugLog("Auroras: service stopped.")
 end

@@ -4,20 +4,18 @@ int mgeflags = 9;
 // tew_auroras.fx
 // MGE XE / G7 fork
 //
-// Procedural segmented aurora post-processing shader.
+// Ray-marched auroral curtains
 //
-// Features:
-//   - Three separated aurora curtains
-//   - Independent localized opacity fields
-//   - Complete localized fading to zero opacity
-//   - Slow opacity and swirl animation
-//   - Vertical filaments and secondary ribbons
-//   - Counter-moving secondary aurora
-//   - Duotone colour transitions
-//   - Rainbow-compatible sky depth masking
-//   - Continuous solar-elevation twilight fading
-//   - Lua-controlled weather opacity
+//   - Three folded curtains hanging in a high flat layer, so
+//     perspective makes the rays lean toward the zenith
+//   - Sharp bright lower border, long soft fade upward
+//   - Vertical rays that shimmer and drift along each curtain
+//   - Alien touches (scaled by auroraWeirdness): braided twist,
+//     pulses crawling upward, thin "roots" below the border
+//   - Green -> cyan -> blue -> violet with a pink lower fringe
 //
+// Some older uniforms are no longer read. They stay declared
+// so Lua scripts that set them keep working.
 // ============================================================
 
 // ------------------------------------------------------------
@@ -33,8 +31,12 @@ float time;
 bool isInterior;
 bool isUnderwater;
 
-// From Lua: weather-dependent aurora opacity.
 float auroraVisibility = 1.0;
+
+// Also driven from Lua. The defaults give the full display.
+float auroraAmount = 1.0;     // 0 = one far arc, 1 = all curtains
+float auroraRedShift = 0.0;   // red upper glow of distant aurora
+float auroraPhase = 0.0;      // extra animation time
 
 texture lastshader;
 texture depthframe;
@@ -70,12 +72,12 @@ bool auroraTestMode = false;
 bool auroraSkyOnly = true;
 bool auroraNightOnly = true;
 
-float auroraIntensity = 0.95;
-float auroraBrightness = 0.78;
+float auroraIntensity = 1.0;
+float auroraBrightness = 0.88;
 
-float auroraSpeed = 0.055;
+float auroraSpeed = 0.035;
 float auroraDistortion = 1.0;
-float auroraWeirdness = 1.5;
+float auroraWeirdness = 1.0;
 
 // ------------------------------------------------------------
 // Depth settings
@@ -88,58 +90,57 @@ static const float SKY_DEPTH_HIGH = 10000000.0;
 // Aurora geometry
 // ------------------------------------------------------------
 
-float auroraBottom = 18.0;
-float auroraTop = 48.0;
+float auroraBottom = 17.0;
+float auroraTop = 51.0;
 
 float auroraWidth = 0.0;
 
-float curtainFrequency = 13.0;
-float filamentFrequency = 125.0;
-float filamentStrength = 0.65;
+float curtainFrequency = 5.0;
+float filamentFrequency = 100.0;
+float filamentStrength = 0.30;
 
-float secondaryLayerStrength = 0.45;
-float secondaryLayerSpeed = -0.65;
+float secondaryLayerStrength = 0.10;
+float secondaryLayerSpeed = -0.55;
+
+float curtainGap = 5.0;
 
 // ------------------------------------------------------------
 // Colour animation
 // ------------------------------------------------------------
 
-float colourRotationSpeed = 0.55;
-float globalColourPulse = 0.85;
+float colourRotationSpeed = 0.0;
+float globalColourPulse = 0.0;
 
-float colourSwirlStrength = 0.45;
-float colourVariation = 0.65;
+float colourSwirlStrength = 0.0;
+float colourVariation = 0.10;
 
-float brightnessPulseSpeed = 0.65;
-float brightnessPulseStrength = 0.12;
+float brightnessPulseSpeed = 0.16;
+float brightnessPulseStrength = 0.07;
 
 // ------------------------------------------------------------
-// Segmentation and independent opacity
+// Segmentation and opacity
 // ------------------------------------------------------------
 
 float auroraPatchScale = 3.5;
-float auroraPatchContrast = 1.35;
+float auroraPatchContrast = 1.05;
 
 float auroraFadeSpeed = 0.003;
-float auroraFadeStrength = 1.0;
+float auroraFadeStrength = 0.55;
 
 float auroraSwirlSpeed = 0.004;
-float auroraSwirlStrength = 2.2;
+float auroraSwirlStrength = 1.5;
 
 float auroraCurtainSeparation = 1.0;
 float auroraCurtainVariation = 0.75;
 
-float auroraGapStrength = 0.68;
-float auroraGapScale = 5.0;
+float auroraGapStrength = 0.35;
+float auroraGapScale = 4.5;
 
 // ------------------------------------------------------------
 // Night and twilight
 // ------------------------------------------------------------
 
-// Full aurora strength at or below this solar elevation.
 float fullNightElevation = -10.0;
-
-// Aurora fades out as the sun approaches this elevation.
 float twilightElevation = 0.0;
 
 // ------------------------------------------------------------
@@ -150,29 +151,35 @@ float horizonStart = 5.0;
 float horizonEnd = 13.0;
 
 // ------------------------------------------------------------
-// Duotone palette
+// Natural aurora palette
 // ------------------------------------------------------------
 
 float3 auroraPrimary =
-    float3(0.10, 0.85, 1.0);
+    float3(0.025, 0.82, 0.27);
 
 float3 auroraSecondary =
-    float3(0.65, 0.08, 1.0);
+    float3(0.015, 0.42, 0.24);
 
 float3 auroraGreen =
-    float3(0.06, 1.0, 0.12);
+    float3(0.025, 0.95, 0.30);
 
 float3 auroraCyan =
-    float3(0.0, 0.85, 1.0);
+    float3(0.12, 0.65, 0.62);
 
 float3 auroraBlue =
-    float3(0.05, 0.18, 1.0);
+    float3(0.08, 0.24, 0.55);
 
 float3 auroraViolet =
-    float3(0.58, 0.035, 1.0);
+    float3(0.30, 0.12, 0.48);
 
 float3 auroraPink =
-    float3(1.0, 0.025, 0.38);
+    float3(0.50, 0.12, 0.24);
+
+float3 auroraUltraviolet =
+    float3(0.22, 0.08, 0.40);
+
+float3 auroraAcid =
+    float3(0.30, 0.72, 0.12);
 
 // ------------------------------------------------------------
 // Constants
@@ -219,145 +226,38 @@ float3 toWorld(float2 tex)
 }
 
 // ------------------------------------------------------------
-// Procedural noise
+// Ray march settings
 // ------------------------------------------------------------
 
-float hash31(float3 p)
+// Lower this (40, 32) if the frame rate drops.
+#define AURORA_STEPS 48
+
+float auroraExposure = 9.0;
+float curtainThickness = 0.085;
+
+// ------------------------------------------------------------
+// Noise
+// ------------------------------------------------------------
+
+float hash11(float p)
 {
     p = frac(p * 0.1031);
-    p += dot(p, p.yzx + 33.33);
-
-    return frac((p.x + p.y) * p.z);
+    p *= p + 33.33;
+    p *= p + p;
+    return frac(p);
 }
 
-float noise3D(float3 p)
+float noise1D(float x)
 {
-    float3 i = floor(p);
-    float3 f = frac(p);
-
+    float i = floor(x);
+    float f = frac(x);
     f = f * f * (3.0 - 2.0 * f);
-
-    float n000 = hash31(i);
-    float n100 = hash31(i + float3(1,0,0));
-    float n010 = hash31(i + float3(0,1,0));
-    float n110 = hash31(i + float3(1,1,0));
-
-    float n001 = hash31(i + float3(0,0,1));
-    float n101 = hash31(i + float3(1,0,1));
-    float n011 = hash31(i + float3(0,1,1));
-    float n111 = hash31(i + float3(1,1,1));
-
-    float z0 = lerp(
-        lerp(n000, n100, f.x),
-        lerp(n010, n110, f.x),
-        f.y);
-
-    float z1 = lerp(
-        lerp(n001, n101, f.x),
-        lerp(n011, n111, f.x),
-        f.y);
-
-    return lerp(z0, z1, f.z);
-}
-
-// ------------------------------------------------------------
-// Fractal Brownian motion
-// ------------------------------------------------------------
-
-float fbm3D(float3 p)
-{
-    float value = 0.0;
-    float amplitude = 0.5;
-
-    [unroll]
-    for(int i = 0; i < 4; i++)
-    {
-        value += noise3D(p) * amplitude;
-
-        p = p * 2.03 +
-            float3(13.7, 7.1, 19.3);
-
-        amplitude *= 0.5;
-    }
-
-    return value;
-}
-
-// ------------------------------------------------------------
-// Independent aurora opacity field
-// ------------------------------------------------------------
-
-float calculateAuroraOpacity(
-    float3 direction,
-    float azimuth,
-    float elevation,
-    float t)
-{
-    float swirl = sin(
-        azimuth * 3.0 +
-        elevation * 0.045 -
-        t * auroraSwirlSpeed);
-
-    float3 p = direction * auroraPatchScale;
-
-    p += float3(
-        swirl * auroraSwirlStrength,
-        cos(
-            elevation * 0.08 +
-            t * auroraFadeSpeed * 4.0) *
-            auroraSwirlStrength,
-        t * auroraFadeSpeed);
-
-    float largeNoise = fbm3D(p);
-
-    float smallNoise = fbm3D(
-        p * auroraGapScale +
-        float3(12.4, 7.3, 19.1));
-
-    float temporalPulse = fbm3D(
-        p * 1.35 +
-        float3(
-            t * auroraFadeSpeed * 3.5,
-            -t * auroraFadeSpeed * 2.2,
-            t * auroraFadeSpeed * 1.6));
-
-    float opacityField =
-        largeNoise * 0.55 +
-        smallNoise * 0.25 +
-        temporalPulse * 0.20;
-
-    float opacity = smoothstep(
-        lerp(0.20, 0.42, auroraGapStrength),
-        lerp(0.65, 0.82, auroraGapStrength),
-        opacityField);
-
-    opacity = pow(
-        saturate(opacity),
-        auroraPatchContrast);
-
-    float localPulse = 0.5 + 0.5 * sin(
-        azimuth * 8.0 +
-        elevation * 0.11 +
-        t * auroraFadeSpeed * 0.15 +
-        largeNoise * 8.0);
-
-    localPulse = smoothstep(
-        0.15,
-        0.85,
-        localPulse);
-
-    opacity *= lerp(
-        1.0,
-        localPulse,
-        auroraFadeStrength);
-
-    return saturate(opacity);
+    return lerp(hash11(i), hash11(i + 1.0), f);
 }
 
 // ------------------------------------------------------------
 // RGB hue rotation
 // ------------------------------------------------------------
-
 float3 rotateHue(float3 c, float angle)
 {
     float s = sin(angle);
@@ -384,340 +284,169 @@ float3 rotateHue(float3 c, float angle)
 }
 
 // ------------------------------------------------------------
-// Duotone gradient palette
+// Colour by height on the curtain (0 = lower border, 1 = top)
 // ------------------------------------------------------------
 
-float3 auroraPalette(float x)
+float3 auroraRamp(float u)
 {
-    float3 duotone = lerp(
-        auroraPrimary,
-        auroraSecondary,
-        smoothstep(0.05, 0.95, x));
+    float3 c = lerp(auroraGreen, auroraCyan, smoothstep(0.12, 0.38, u));
+    c = lerp(c, auroraBlue, smoothstep(0.34, 0.60, u));
+    c = lerp(c, auroraViolet * 1.35, smoothstep(0.52, 0.85, u));
 
-    float3 detail = lerp(
-        auroraGreen,
-        auroraCyan,
-        smoothstep(0.0, 0.28, x));
-
-    detail = lerp(
-        detail,
-        auroraBlue,
-        smoothstep(0.35, 0.58, x));
-
-    detail = lerp(
-        detail,
-        auroraViolet,
-        smoothstep(0.52, 0.78, x));
-
-    detail = lerp(
-        detail,
-        auroraPink,
-        smoothstep(0.78, 1.0, x));
-
-    return lerp(duotone, detail, 0.22);
+    // Pink fringe along the lower border.
+    return lerp(c, auroraPink * 1.7, 1.0 - smoothstep(0.02, 0.13, u));
 }
 
 // ------------------------------------------------------------
-// Global coordinated colour pulse
+// One curtain, sampled at one point of the view ray
+//
+// p        horizontal position in the aurora layer
+// u        normalised height
+// offset   north (+) or south (-) offset of the curtain
 // ------------------------------------------------------------
 
-float3 applyGlobalColourPulse(float3 colour)
+float3 sampleCurtain(
+    float2 p,
+    float u,
+    float offset,
+    float seed,
+    float t,
+    float2 stepSize)
 {
-    float t = time * colourRotationSpeed;
+    float x = p.x + seed * 7.3;
+    float fs = curtainFrequency / 5.0;
 
-    float pulse = sin(t);
+    // Large folds, smaller folds, fine ripples.
+    float fold =
+        (noise1D(x * 0.55 * fs + t * 0.35 + seed) - 0.5) * 1.5 * auroraDistortion +
+        (noise1D(x * 1.60 * fs - t * 0.60 + seed * 3.0) - 0.5) * 0.55 * auroraDistortion +
+        (noise1D(x * 4.50 + t * 1.10) - 0.5) * 0.11 *
+            saturate(2.0 - abs(stepSize.x) * 4.5 * 6.0);
 
-    float hue = pulse * globalColourPulse;
+    // The sheet braids around itself as it rises.
+    float twist = auroraWeirdness * 0.07 *
+        sin(x * 5.0 + u * 6.0 - t * 5.0 + seed);
 
-    return rotateHue(colour, hue);
+    float d = p.y - offset - fold - twist;
+    // Never thinner than the gap between ray march samples,
+    // otherwise the samples show up as bands or grain.
+    float w = sqrt(curtainThickness * curtainThickness +
+        1.6 * dot(stepSize, stepSize));
+
+    float3 result = float3(0.0, 0.0, 0.0);
+
+    // Only do the detail work close to the sheet.
+    [branch]
+    if(abs(d) < w * 10.0)
+    {
+        float sheet = (curtainThickness / w) *
+            (exp(-d * d / (w * w)) +
+             0.10 * exp(-d * d / (w * w * 14.0)));
+
+        float rx = x + twist * 0.3;
+
+        // Fade out ray detail too fine for the samples to resolve.
+        float coarse = saturate(2.0 - abs(stepSize.x) * 9.0 * 3.0);
+        float fine = saturate(2.0 - abs(stepSize.x) * 23.0 * 3.0);
+
+        float rays = 0.5 +
+            (noise1D(rx * 9.0 + t * 1.5) - 0.5) * 0.65 * coarse +
+            (noise1D(rx * 23.0 - t * 2.5) - 0.5) * 0.35 * fine;
+
+        rays = smoothstep(0.25, 0.80, rays);
+
+        // Ragged lower border.
+        float uu = u - (noise1D(x * 2.2 - t) - 0.5) * 0.14;
+
+        // Bright rays reach higher than dim ones.
+        float vertical =
+            smoothstep(0.0, 0.07, uu) *
+            exp(-max(uu, 0.0) * lerp(4.5, 1.5, rays));
+
+        float rayAmount = saturate(filamentStrength * 2.8);
+        float brightness = lerp(1.0, 0.15 + 1.7 * rays, rayAmount);
+
+        // Bright stretches and near-empty gaps along the curtain.
+        float patches = 0.20 + 1.05 *
+            smoothstep(0.28, 0.72,
+                noise1D(x * 0.8 - t * 0.8 + seed * 11.0));
+
+        // Pulses that crawl upward.
+        float crawl = 1.0 + auroraWeirdness * 0.8 *
+            smoothstep(0.65, 1.0,
+                sin(uu * 11.0 - t * 14.0 + noise1D(x * 1.3) * 12.0)) *
+            saturate(2.0 - abs(stepSize.x) * 30.0);
+
+        // Thin tendrils dangling below the border.
+        float roots = auroraWeirdness *
+            saturate(2.0 - abs(stepSize.x) * 14.0 * 3.0) *
+            smoothstep(0.70, 0.90, noise1D(x * 14.0 + t * 2.0)) *
+            smoothstep(-0.22, 0.0, uu) *
+            (1.0 - smoothstep(0.0, 0.07, uu));
+
+        result =
+            (lerp(auroraRamp(saturate(uu)), float3(0.95, 0.09, 0.12),
+                 auroraRedShift * smoothstep(0.05, 0.45, uu)) * vertical * brightness * crawl +
+             auroraViolet * roots * 0.9) *
+            sheet * patches;
+    }
+
+    return result;
 }
 
 // ------------------------------------------------------------
-// Primary segmented aurora layer
+// March through the aurora layer
 // ------------------------------------------------------------
 
-float3 calculateAurora(float3 direction)
+float3 calculateAurora(float3 dir)
 {
-    float3 dir = normalize(direction);
-
-    float azimuth = atan2(dir.y, dir.x);
-
-    float elevation = asin(
-        clamp(dir.z, -1.0, 1.0)) * RAD2DEG;
-
-    float t = time * auroraSpeed;
-
-    float3 noisePos = dir * 7.0;
-
-    noisePos += float3(
-        t * 0.35,
-        -t * 0.22,
-        t * 0.18);
-
-    float n1 = fbm3D(noisePos);
-
-    float n2 = fbm3D(
-        noisePos * 1.8 + 14.0);
-
-    float wave = sin(
-        azimuth * curtainFrequency +
-        t * 1.7);
-
-    wave *= 4.0;
-
-    wave += sin(
-        azimuth * 27.0 -
-        t * 0.8) * 1.5;
-
-    wave += sin(
-        azimuth * 5.0 +
-        t * 0.4) * 5.0;
-
-    wave += (n1 - 0.5) *
-        auroraDistortion * 12.0;
-
-    float lower =
-        auroraBottom + wave * 0.25;
-
-    float upper =
-        auroraTop + wave +
-        (n2 - 0.5) * 9.0;
-
-    // Lower curtain.
-    float bandLower = smoothstep(
-        lower,
-        lower + 4.0,
-        elevation);
-
-    bandLower *= 1.0 - smoothstep(
-        lower + 13.0,
-        lower + 19.0,
-        elevation);
-
-    // Middle curtain.
-    float bandMiddle = smoothstep(
-        lower + 9.0,
-        lower + 16.0,
-        elevation);
-
-    bandMiddle *= 1.0 - smoothstep(
-        lower + 25.0,
-        lower + 32.0,
-        elevation);
-
-    // Upper curtain.
-    float bandUpper = smoothstep(
-        upper - 19.0,
-        upper - 12.0,
-        elevation);
-
-    bandUpper *= 1.0 - smoothstep(
-        upper - 2.0,
-        upper + 4.0,
-        elevation);
-
-    float curtainPulse1 = 0.85 +
-        0.15 * sin(
-            time * 0.35 +
-            azimuth * 2.0);
-
-    float curtainPulse2 = 0.85 +
-        0.15 * sin(
-            time * 0.27 -
-            azimuth * 3.0);
-
-    float curtainPulse3 = 0.85 +
-        0.15 * sin(
-            time * 0.42 +
-            azimuth * 4.0);
-
-    float band =
-        bandLower * curtainPulse1 +
-        bandMiddle * curtainPulse2 * 0.85 +
-        bandUpper * curtainPulse3 * 0.65;
-
-    band = saturate(band);
-
-    float fragments = fbm3D(
-        dir * 19.0 +
-        float3(
-            t * 0.7,
-            -t * 0.4,
-            t * 0.3));
-
-    float fragmentation = smoothstep(
-        0.16,
-        0.72,
-        fragments);
-
-    float strand = sin(
-        azimuth * filamentFrequency +
-        t * 3.0 +
-        n1 * 18.0 +
-        elevation * 0.07);
-
-    strand = pow(abs(strand), 10.0);
-
-    float beams = sin(
-        azimuth * 43.0 +
-        n2 * 15.0 +
-        t * 1.2);
-
-    beams = pow(abs(beams), 16.0);
-
-    float detail = 0.38 +
-        fragmentation * 0.45 +
-        strand * filamentStrength +
-        beams * 0.35;
-
-    float density = band * detail;
-
-    float localOpacity = calculateAuroraOpacity(
-        dir,
-        azimuth,
-        elevation,
-        time);
-
-    density *= localOpacity;
-
-    density *= lerp(0.55, 1.0, n1);
-
-    float glow = smoothstep(
-        lower,
-        lower + 18.0,
-        elevation);
-
-    glow *= 1.0 - smoothstep(
-        upper - 10.0,
-        upper + 3.0,
-        elevation);
-
-    density += glow * band *
-        localOpacity * 0.14;
-
-    float colourPosition =
-        n2 * 0.55 +
-        n1 * 0.25 +
-        sin(azimuth * 4.0 + t) * 0.12 +
-        elevation * 0.003;
-
-    float3 colour = auroraPalette(
-        saturate(colourPosition));
-
-    float localSwirl = sin(
-        azimuth * 3.0 -
-        elevation * 0.055 +
-        t * 0.7);
-
-    float hueAngle =
-        localSwirl * colourSwirlStrength +
-        (n1 - 0.5) * colourVariation;
-
-    colour = rotateHue(colour, hueAngle);
-
-    colour = applyGlobalColourPulse(colour);
-
-    colour += auroraViolet *
-        beams * auroraWeirdness * 0.12;
-
-    colour += auroraCyan *
-        strand * auroraWeirdness * 0.10;
-
-    float pulse = 1.0 +
-        brightnessPulseStrength *
-        sin(time * brightnessPulseSpeed);
-
-    return colour * density * pulse;
-}
-
-// ------------------------------------------------------------
-// Secondary counter-moving aurora layer
-// ------------------------------------------------------------
-
-float3 calculateSecondaryAurora(float3 direction)
-{
-    float3 dir = normalize(direction);
-
-    float azimuth = atan2(dir.y, dir.x);
-
-    float elevation = asin(
-        clamp(dir.z, -1.0, 1.0)) * RAD2DEG;
-
-    float t = time *
-        auroraSpeed *
-        secondaryLayerSpeed;
-
-    float n = fbm3D(
-        dir * 13.0 +
-        float3(t, t * 0.3, -t * 0.5));
-
-    float wave = sin(
-        azimuth * 19.0 +
-        t * 1.4) * 5.0;
-
-    wave += sin(
-        azimuth * 39.0 -
-        t) * 2.0;
-
-    wave += (n - 0.5) * 11.0;
-
-    float lower =
-        auroraBottom + 8.0 + wave * 0.3;
-
-    float upper =
-        auroraTop - 5.0 + wave;
-
-    float band = smoothstep(
-        lower,
-        lower + 6.0,
-        elevation);
-
-    band *= 1.0 - smoothstep(
-        upper - 7.0,
-        upper,
-        elevation);
-
-    float ribbons = sin(
-        azimuth * 77.0 +
-        t * 2.0 +
-        n * 22.0);
-
-    ribbons = pow(abs(ribbons), 9.0);
-
-    float density = band *
-        (0.25 + ribbons * 0.65);
-
-    float secondaryOpacity = calculateAuroraOpacity(
-        dir,
-        azimuth,
-        elevation,
-        time * 0.75 + 17.0);
-
-    density *= secondaryOpacity;
-
-    float3 colour = lerp(
-        auroraViolet,
-        auroraCyan,
-        n);
-
-    colour = lerp(
-        colour,
-        auroraPink,
-        ribbons * 0.7);
-
-    float hueAngle =
-        sin(
-            azimuth * 3.0 +
-            elevation * 0.05 +
-            t * 0.8) *
-        colourSwirlStrength;
-
-    colour = rotateHue(colour, hueAngle);
-
-    colour = applyGlobalColourPulse(colour);
-
-    return colour * density *
-        secondaryLayerStrength;
+    float t = time * auroraSpeed + auroraPhase;
+    float t2 = t * secondaryLayerSpeed;
+
+    // auroraBottom / auroraTop still set where the main curtain
+    // sits in the sky (degrees of elevation).
+    float mainDistance = 1.0 / tan(radians(clamp(auroraBottom + 12.0, 10.0, 70.0)));
+    float topHeight = max(1.3,
+        mainDistance * tan(radians(clamp(auroraTop, 20.0, 75.0))));
+
+    float backStrength = secondaryLayerStrength * 5.0;
+    // Curtains appear one by one as the amount rises.
+    float farStrength = backStrength * lerp(1.6, 1.0, auroraAmount);
+    float mainStrength = lerp(0.22, 1.0, smoothstep(0.15, 0.65, auroraAmount));
+    float southStrength = backStrength * 0.6 *
+        smoothstep(0.60, 0.95, auroraAmount);
+
+    float2 slope = dir.xy / max(dir.z, 0.06);
+
+    float du = 1.32 / AURORA_STEPS;
+    // Horizontal distance covered by one sample step.
+    float2 stepSize = slope * (topHeight - 1.0) * du;
+
+    float3 sum = float3(0.0, 0.0, 0.0);
+
+    [loop]
+    for(int i = 0; i < AURORA_STEPS; i++)
+    {
+        float u = -0.22 + (i + 0.5) * du;
+        float2 p = slope * (1.0 + u * (topHeight - 1.0));
+
+        float3 c = sampleCurtain(p, u, mainDistance, 0.0, t, stepSize) * mainStrength;
+
+        // Far curtain, low in the north.
+        c += sampleCurtain(p, u, mainDistance * 1.9, 4.0, t2, stepSize) * farStrength;
+
+        // Faint curtain past the zenith, to the south.
+        [branch]
+        if(southStrength > 0.0)
+        {
+            c += sampleCurtain(p, u, -0.55, 9.0, t2, stepSize) * southStrength;
+        }
+
+        // Fade with distance.
+        sum += c * exp(-max(length(p) - 3.0, 0.0) * 0.28);
+    }
+
+    return sum * du;
 }
 
 // ------------------------------------------------------------
@@ -741,8 +470,6 @@ float calculateSolarVisibility(float3 sunDirection)
     float sunElevation = asin(
         clamp(sunDirection.z, -1.0, 1.0)) * RAD2DEG;
 
-    // Full strength below fullNightElevation.
-    // Smoothly fades out toward twilightElevation.
     return 1.0 - smoothstep(
         fullNightElevation,
         twilightElevation,
@@ -782,13 +509,12 @@ float4 auroraPS(
     float elevation = asin(
         clamp(direction.z, -1.0, 1.0)) * RAD2DEG;
 
-    // --------------------------------------------------------
-    // Solar geometry and twilight
-    // --------------------------------------------------------
-
+    // Solar geometry and twilight.
     float sunLength = dot(sunpos, sunpos);
 
-    float validSun = step(0.0001, sunLength);
+    float validSun = step(
+        0.0001,
+        sunLength);
 
     float3 sunDir = (sunLength > 0.0001)
         ? normalize(sunpos)
@@ -802,44 +528,21 @@ float4 auroraPS(
         solarMask *= validSun;
     }
 
-    // --------------------------------------------------------
-    // Test mode
-    // --------------------------------------------------------
-
+    // Test mode bypasses solar and depth restrictions.
     if(auroraTestMode)
     {
         solarMask = 1.0;
         depthMask = 1.0;
     }
 
-    // --------------------------------------------------------
-    // Lua weather opacity
-    // --------------------------------------------------------
-
+    // Lua weather opacity.
     float weatherMask = saturate(auroraVisibility);
 
-    // --------------------------------------------------------
-    // Horizon fade
-    // --------------------------------------------------------
-
+    // Horizon fade.
     float horizonMask = smoothstep(
         horizonStart,
         horizonEnd,
         elevation);
-
-    // --------------------------------------------------------
-    // Calculate aurora layers
-    // --------------------------------------------------------
-
-    float3 primary = calculateAurora(direction);
-
-    float3 secondary = calculateSecondaryAurora(direction);
-
-    float3 aurora = primary + secondary;
-
-    // --------------------------------------------------------
-    // Global visibility and strength
-    // --------------------------------------------------------
 
     float mask =
         depthMask *
@@ -847,18 +550,27 @@ float4 auroraPS(
         weatherMask *
         horizonMask;
 
-    aurora *= mask *
-        auroraIntensity *
-        auroraBrightness;
+    // Skip the expensive part where nothing would show.
+    [branch]
+    if(mask <= 0.001)
+    {
+        return scene;
+    }
 
-    // --------------------------------------------------------
-    // Atmospheric compositing
-    // --------------------------------------------------------
+    float3 aurora = calculateAurora(direction);
 
-    float3 result = scene.rgb +
-        aurora * 0.42;
+    float pulse = 1.0 +
+        brightnessPulseStrength *
+        sin(time * brightnessPulseSpeed);
 
-    scene.rgb = result;
+    // Soft exposure curve keeps bright folds from clipping.
+    aurora = 1.0 - exp(-aurora * auroraExposure *
+        auroraIntensity * auroraBrightness * pulse);
+
+    aurora = rotateHue(aurora, colourRotationSpeed * time);
+
+    // Screen blend. Cloud occlusion comes from depthMask above.
+    scene.rgb += aurora * mask * (1.0 - saturate(scene.rgb));
 
     return scene;
 }
