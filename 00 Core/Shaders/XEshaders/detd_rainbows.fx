@@ -52,9 +52,9 @@ float rainWindSpeed = 0.0;
 
 bool rainbowTestMode = false;
 
-float rainbowIntensity = 1.0;
-float rainbowSaturation = 0.78;
-float rainbowBrightness = 0.22;
+float rainbowIntensity = 0.85;
+float rainbowSaturation = 0.67;
+float rainbowBrightness = 0.16;
 
 // ---------------- Physical Geometry ----------------
 
