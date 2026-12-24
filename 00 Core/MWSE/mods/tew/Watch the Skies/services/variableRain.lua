@@ -15,7 +15,7 @@ local colourKeys = {
 
 -- Master rain data
 local rainTypes = {
-    { threshold = 1000, type = "light",  glare = 1.0, colourSource = 2, brightness = 0.92, desaturation = 0.95, blend = 0.55, fogBlend = 0.85 },
+    { threshold = 1000, type = "light",  glare = 1.0, colourSource = 2, brightness = 0.92, desaturation = 0.96, blend = 0.55, fogBlend = 0.85 },
     { threshold = 1500, type = "medium", glare = 0.7, colourSource = 3, brightness = 0.85, desaturation = 0.92, blend = 0.35, fogBlend = 0.60 },
     { threshold = 2100, type = "heavy",  glare = 0.0, colourSource = 5, brightness = 0.70, desaturation = 0.87, blend = 0.25, fogBlend = 0.45 },
 }
