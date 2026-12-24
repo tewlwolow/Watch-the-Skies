@@ -141,14 +141,14 @@ mainPage:createCategory { label = "Atmosphere:" }
 
 mainPage:createYesNoButton {
     label = "Enable rainbows?",
-    description = "Enables the MGE XE rainbow shader. Rain and thunderstorm particle amounts determine rainbow strength. Residual wetness fades after rainfall.",
+    description = "Enables rainbows. Rain and thunderstorm particle amounts determine rainbow strength. Residual wetness fades after rainfall.",
     variable = registerVariable("rainbows"),
 }
 
 
 mainPage:createYesNoButton {
     label = "Enable auroras?",
-    description = "Enables auroras during clear weather at night. Auroras are suppressed in all other weather types.",
+    description = "Enables auroras during non-overcast weather at night.",
     variable = registerVariable("auroras"),
 }
 
