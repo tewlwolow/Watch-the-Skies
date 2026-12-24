@@ -145,6 +145,14 @@ mainPage:createYesNoButton {
     variable = registerVariable("rainbows"),
 }
 
+
+mainPage:createYesNoButton {
+    label = "Enable auroras?",
+    description = "Enables auroras during clear weather at night. Auroras are suppressed in all other weather types.",
+    variable = registerVariable("auroras"),
+}
+
+
 -- onClose: start/stop only changed services + handle vanilla textures
 template.onClose = function()
     local oldConfig = mwse.loadConfig(configPath) or {}

@@ -14,4 +14,5 @@ return mwse.loadConfig("Watch the Skies", {
     variableFog = true,
     variableRain = true,
     rainbows = true,
+    auroras = true,
 })

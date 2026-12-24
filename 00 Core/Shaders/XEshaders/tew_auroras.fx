@@ -15,8 +15,8 @@ int mgeflags = 9;
 //   - Counter-moving secondary aurora
 //   - Duotone colour transitions
 //   - Rainbow-compatible sky depth masking
-//   - Solar-elevation-based night masking
-//   - Daylight suppression using MGE sun visibility
+//   - Continuous solar-elevation twilight fading
+//   - Lua-controlled weather opacity
 //
 // ============================================================
 
@@ -32,6 +32,9 @@ float sunvis;
 float time;
 bool isInterior;
 bool isUnderwater;
+
+// From Lua: weather-dependent aurora opacity.
+float auroraVisibility = 1.0;
 
 texture lastshader;
 texture depthframe;
@@ -133,7 +136,10 @@ float auroraGapScale = 5.0;
 // Night and twilight
 // ------------------------------------------------------------
 
+// Full aurora strength at or below this solar elevation.
 float fullNightElevation = -10.0;
+
+// Aurora fades out as the sun approaches this elevation.
 float twilightElevation = 0.0;
 
 // ------------------------------------------------------------
@@ -727,6 +733,23 @@ float calculateDepthVisibility(float depth)
 }
 
 // ------------------------------------------------------------
+// Solar twilight visibility
+// ------------------------------------------------------------
+
+float calculateSolarVisibility(float3 sunDirection)
+{
+    float sunElevation = asin(
+        clamp(sunDirection.z, -1.0, 1.0)) * RAD2DEG;
+
+    // Full strength below fullNightElevation.
+    // Smoothly fades out toward twilightElevation.
+    return 1.0 - smoothstep(
+        fullNightElevation,
+        twilightElevation,
+        sunElevation);
+}
+
+// ------------------------------------------------------------
 // Main post-processing pixel shader
 // ------------------------------------------------------------
 
@@ -760,63 +783,78 @@ float4 auroraPS(
         clamp(direction.z, -1.0, 1.0)) * RAD2DEG;
 
     // --------------------------------------------------------
-    // Solar geometry and daylight visibility
-    // Uses the rainbow shader's exact solar thresholds.
+    // Solar geometry and twilight
     // --------------------------------------------------------
 
     float sunLength = dot(sunpos, sunpos);
+
     float validSun = step(0.0001, sunLength);
 
     float3 sunDir = (sunLength > 0.0001)
         ? normalize(sunpos)
         : float3(0, 0, 1);
 
-    float sunElevation =
-        asin(clamp(sunDir.z, -1.0, 1.0)) * RAD2DEG;
+    float solarMask = 1.0;
 
-    // Existing night-only behaviour.
-    float sunriseMask = smoothstep(-1.0, 1.5, sunElevation);
-    float nightOnlyMask = 1.0 - sunriseMask;
-
-    // Rainbow shader's direct sunlight visibility thresholds.
-    float directSunMask = smoothstep(0.005, 0.22, sunvis);
-
-    // Suppress when direct sunlight is absent.
-    // At night, preserve the clear-weather aurora.
-    float overcastMask = lerp(1.0, directSunMask, sunriseMask);
-
-    float nightMask = nightOnlyMask * overcastMask * validSun;
-
-    if (auroraTestMode)
+    if(auroraNightOnly)
     {
-        nightMask = 1.0;
+        solarMask = calculateSolarVisibility(sunDir);
+        solarMask *= validSun;
+    }
+
+    // --------------------------------------------------------
+    // Test mode
+    // --------------------------------------------------------
+
+    if(auroraTestMode)
+    {
+        solarMask = 1.0;
         depthMask = 1.0;
     }
 
-    // Horizon fade.
+    // --------------------------------------------------------
+    // Lua weather opacity
+    // --------------------------------------------------------
+
+    float weatherMask = saturate(auroraVisibility);
+
+    // --------------------------------------------------------
+    // Horizon fade
+    // --------------------------------------------------------
+
     float horizonMask = smoothstep(
         horizonStart,
         horizonEnd,
         elevation);
 
-    // Calculate aurora layers.
+    // --------------------------------------------------------
+    // Calculate aurora layers
+    // --------------------------------------------------------
+
     float3 primary = calculateAurora(direction);
 
     float3 secondary = calculateSecondaryAurora(direction);
 
     float3 aurora = primary + secondary;
 
-    // Global masking.
+    // --------------------------------------------------------
+    // Global visibility and strength
+    // --------------------------------------------------------
+
     float mask =
         depthMask *
-        nightMask *
+        solarMask *
+        weatherMask *
         horizonMask;
 
     aurora *= mask *
         auroraIntensity *
         auroraBrightness;
 
-    // Atmospheric compositing.
+    // --------------------------------------------------------
+    // Atmospheric compositing
+    // --------------------------------------------------------
+
     float3 result = scene.rgb +
         aurora * 0.42;
 

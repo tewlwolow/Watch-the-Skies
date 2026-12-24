@@ -1,8 +1,8 @@
 int mgeflags = 9;
 
 // ============================================================
-// detd_rainbows.fx - MGE XE port of "detd_rainbows-1.omwfx"
-// Original OpenMW shader by DetailDevil.
+// tew_rainbows.fx - MGE XE port of "detd_rainbows-1.omwfx"
+// Original OpenMW shader by DetailDevil (detd_rainbows.omwfx)
 //
 // Observer-centred physical rainbow opposite the real sun.
 // Weather values are supplied by the Watch the Skies MWSE service.

@@ -284,4 +284,35 @@ events.services.rainbows = {
 	end,
 }
 
+-- auroras
+events.services.auroras = {
+	init = function()
+		debugLog("Initialising auroras service...")
+
+		local svc = require("tew.Watch the Skies.services.auroras")
+		svc.init()
+
+		registerEvents(events.services.auroras, {
+			{ event = tes3.event.simulate,                  func = svc.update },
+			{ event = tes3.event.loaded,                    func = svc.update },
+			{ event = tes3.event.weatherTransitionFinished, func = svc.update },
+			{ event = tes3.event.weatherChangedImmediate,   func = svc.update },
+		})
+
+		debugLog("auroras service initialized.")
+	end,
+
+	stop = function()
+		debugLog("Stopping auroras service...")
+
+		unregisterEvents(events.services.auroras)
+
+		local svc = require("tew.Watch the Skies.services.auroras")
+		svc.stop()
+
+		debugLog("auroras service stopped.")
+	end,
+}
+
+
 return events

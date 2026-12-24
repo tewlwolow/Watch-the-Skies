@@ -3,7 +3,7 @@ local rainbows = {}
 local common = require("tew.Watch the Skies.components.common")
 local debugLog = common.debugLog
 
-local SHADER_NAME = "detd_rainbows"
+local SHADER_NAME = "tew_rainbows"
 
 -- Post-rain fade duration in in-game seconds.
 local POST_RAIN_FADE_GAME_SECONDS = 45
