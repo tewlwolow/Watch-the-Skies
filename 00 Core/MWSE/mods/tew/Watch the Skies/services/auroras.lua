@@ -24,6 +24,34 @@ local STORM_BOOST = 0.30
 -- Testing: set to true to force an aurora, or give a latitude from 0 to 1.
 local FORCE_AURORA = false
 local FORCE_LATITUDE = nil
+local FORCE_PALETTE = nil -- 0 to 9, see the list below
+
+-- Colour palettes, one picked each night. A higher weight means more common,
+-- 0 disables a palette. The colours themselves are in the shader.
+local PALETTES = {
+    { index = 0, weight = 3 }, -- Classic green and violet
+    { index = 1, weight = 2 }, -- Gong bronze
+    { index = 2, weight = 1 }, -- Red Mountain
+    { index = 3, weight = 2 }, -- Frangipani
+    { index = 4, weight = 2 }, -- Sea of Ghosts
+    { index = 5, weight = 2 }, -- Bitter Coast
+    { index = 6, weight = 1 }, -- Five tones
+    { index = 7, weight = 2 }, -- Telvanni spores
+    { index = 8, weight = 1 }, -- Daedric shrine
+    { index = 9, weight = 2 }, -- Strider dusk
+}
+
+-- Movement speed, as a multiple of BASE_SPEED.
+local CALM_SPEED_SOUTH = 0.55
+local CALM_SPEED_NORTH = 0.65
+
+-- Occasional outbursts in the north. Times are in real seconds.
+local OUTBURST_GAP_MIN = 45
+local OUTBURST_GAP_MAX = 150 -- try 5 and 10 to test
+local OUTBURST_LENGTH_MIN = 12
+local OUTBURST_LENGTH_MAX = 28
+local OUTBURST_SPEED = 4.5 -- extra speed at the peak
+local OUTBURST_GLOW = 0.20 -- extra brightness at the peak
 
 -- Seconds (roughly) for changes to fade in.
 local FADE_TIME = 6.0
@@ -53,6 +81,8 @@ local target = {}
 local latitude = 0.5
 local phase = 0.0
 local sinceUpdate = 0.0
+local outburst = {}
+
 
 local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
@@ -60,6 +90,15 @@ end
 
 local function lerp(a, b, t)
     return a + (b - a) * t
+end
+
+local function scheduleOutburst()
+    outburst = {
+        wait = math.random(OUTBURST_GAP_MIN, OUTBURST_GAP_MAX),
+        time = 0.0,
+        length = math.random(OUTBURST_LENGTH_MIN, OUTBURST_LENGTH_MAX),
+        power = lerp(0.5, 1.0, math.random()),
+    }
 end
 
 local function getShader()
@@ -127,6 +166,23 @@ local function updateLatitude()
     return FORCE_LATITUDE or latitude
 end
 
+local function pickPalette()
+    local total = 0
+    for _, palette in ipairs(PALETTES) do
+        total = total + palette.weight
+    end
+
+    local roll = math.random() * total
+    for _, palette in ipairs(PALETTES) do
+        roll = roll - palette.weight
+        if roll < 0 then
+            return palette.index
+        end
+    end
+
+    return 0
+end
+
 -- One set of dice per night (noon to noon), stored in the save.
 local function getNight()
     local wc = tes3.worldController
@@ -144,12 +200,21 @@ local function getNight()
             data.tewAurora.roll, data.tewAurora.power, tostring(data.tewAurora.storm)))
     end
 
+    -- Also covers nights saved before palettes existed.
+    if not data.tewAurora.palette then
+        data.tewAurora.palette = pickPalette()
+        debugLog("Auroras: palette " .. data.tewAurora.palette .. ".")
+    end
+
     return data.tewAurora
 end
 
 local function updateTargets()
     local night = getNight()
     local lat = updateLatitude()
+
+    -- Set directly: fading between indices would flash other palettes.
+    setShaderVariable("auroraPaletteIndex", FORCE_PALETTE or night.palette)
 
     if night.storm then
         lat = math.min(1.0, lat + STORM_BOOST)
@@ -175,7 +240,10 @@ local function updateTargets()
     target.auroraRedShift = clamp(1.0 - north * 1.8, 0.0, 0.85)
     target.auroraDistortion = lerp(0.6, 1.3, north)
     target.auroraWeirdness = lerp(0.25, 1.35, north) * (night.storm and 1.3 or 1.0)
-    target.activity = lerp(0.6, 1.7, north) * (night.storm and 1.4 or 1.0)
+    target.activity = lerp(CALM_SPEED_SOUTH, CALM_SPEED_NORTH, north)
+    -- Outbursts only happen from the middle latitudes up.
+    target.surge = clamp((north - 0.3) / 0.5, 0.0, 1.0)
+    target.storm = night.storm and 1.0 or 0.0
 end
 
 local function apply(blend)
@@ -185,7 +253,8 @@ local function apply(blend)
         if math.abs(current[name] - value) < 0.001 then
             current[name] = value
         end
-        if name ~= "activity" then
+        -- The others are only used here, not by the shader.
+        if name:find("^aurora") then
             setShaderVariable(name, current[name])
         end
     end
@@ -204,9 +273,29 @@ local function onEnterFrame(e)
 
     apply(math.min(1.0, e.delta / FADE_TIME))
 
+    -- Storm nights count down twice as fast between outbursts.
+    local envelope = 0.0
+    if outburst.wait > 0 then
+        outburst.wait = outburst.wait - e.delta * (1.0 + (current.storm or 0.0))
+    else
+        outburst.time = outburst.time + e.delta
+        if outburst.time >= outburst.length then
+            scheduleOutburst()
+        else
+            -- Smooth rise and fall.
+            envelope = math.sin(math.pi * outburst.time / outburst.length) ^ 2
+                * outburst.power * (current.surge or 0.0)
+        end
+    end
+
+    if current.auroraIntensity then
+        setShaderVariable("auroraIntensity",
+            current.auroraIntensity * (1.0 + OUTBURST_GLOW * envelope))
+    end
+
     -- Changing auroraSpeed directly would make the sky jump, so the
     -- extra (or reduced) movement is added up here instead.
-    phase = phase + e.delta * BASE_SPEED * ((current.activity or 1.0) - 1.0)
+    phase = phase + e.delta * BASE_SPEED * ((current.activity or 1.0) + OUTBURST_SPEED * envelope - 1.0)
     setShaderVariable("auroraPhase", phase)
 end
 
@@ -219,6 +308,7 @@ function auroras.init()
     current = {}
     target = {}
     sinceUpdate = 0.0
+    scheduleOutburst()
 
     if not getShader() then
         debugLog("Auroras: unable to find or load MGE XE shader.")

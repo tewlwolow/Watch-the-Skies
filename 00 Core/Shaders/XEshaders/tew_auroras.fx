@@ -37,6 +37,7 @@ float auroraVisibility = 1.0;
 float auroraAmount = 1.0;     // 0 = one far arc, 1 = all curtains
 float auroraRedShift = 0.0;   // red upper glow of distant aurora
 float auroraPhase = 0.0;      // extra animation time
+float auroraPaletteIndex = 0.0; // 0 to 9, see selectPalette
 
 texture lastshader;
 texture depthframe;
@@ -287,14 +288,100 @@ float3 rotateHue(float3 c, float angle)
 // Colour by height on the curtain (0 = lower border, 1 = top)
 // ------------------------------------------------------------
 
+static float3 palLower, palMiddle, palUpper, palTop, palFringe;
+
+void selectPalette()
+{
+    if(auroraPaletteIndex < 0.5) // Classic, uses the colours above
+    {
+        palLower  = auroraGreen;
+        palMiddle = auroraCyan;
+        palUpper  = auroraBlue;
+        palTop    = auroraViolet * 1.35;
+        palFringe = auroraPink * 1.7;
+    }
+    else if(auroraPaletteIndex < 1.5) // Gong bronze
+    {
+        palLower  = float3(1.00, 0.66, 0.08);
+        palMiddle = float3(0.80, 0.38, 0.04);
+        palUpper  = float3(0.08, 0.55, 0.40);
+        palTop    = float3(0.05, 0.22, 0.40);
+        palFringe = float3(0.90, 0.14, 0.04);
+    }
+    else if(auroraPaletteIndex < 2.5) // Red Mountain
+    {
+        palLower  = float3(1.00, 0.30, 0.03);
+        palMiddle = float3(0.85, 0.07, 0.08);
+        palUpper  = float3(0.48, 0.03, 0.26);
+        palTop    = float3(0.24, 0.05, 0.42);
+        palFringe = float3(1.00, 0.72, 0.14);
+    }
+    else if(auroraPaletteIndex < 3.5) // Frangipani
+    {
+        palLower  = float3(1.00, 0.32, 0.50);
+        palMiddle = float3(0.85, 0.16, 0.68);
+        palUpper  = float3(0.45, 0.14, 0.80);
+        palTop    = float3(0.12, 0.22, 0.72);
+        palFringe = float3(1.00, 0.76, 0.28);
+    }
+    else if(auroraPaletteIndex < 4.5) // Sea of Ghosts
+    {
+        palLower  = float3(0.42, 0.88, 0.90);
+        palMiddle = float3(0.12, 0.55, 0.90);
+        palUpper  = float3(0.08, 0.20, 0.75);
+        palTop    = float3(0.34, 0.10, 0.65);
+        palFringe = float3(0.80, 0.95, 0.85);
+    }
+    else if(auroraPaletteIndex < 5.5) // Bitter Coast
+    {
+        palLower  = float3(0.55, 0.95, 0.04);
+        palMiddle = float3(0.03, 0.82, 0.45);
+        palUpper  = float3(0.02, 0.42, 0.55);
+        palTop    = float3(0.40, 0.05, 0.60);
+        palFringe = float3(0.98, 0.12, 0.78);
+    }
+    else if(auroraPaletteIndex < 6.5) // Five tones
+    {
+        palLower  = float3(0.05, 0.85, 0.38);
+        palMiddle = float3(0.03, 0.70, 0.80);
+        palUpper  = float3(0.22, 0.14, 0.85);
+        palTop    = float3(0.80, 0.08, 0.45);
+        palFringe = float3(1.00, 0.62, 0.05);
+    }
+    else if(auroraPaletteIndex < 7.5) // Telvanni spores
+    {
+        palLower  = float3(0.62, 0.42, 0.95);
+        palMiddle = float3(0.95, 0.35, 0.62);
+        palUpper  = float3(0.90, 0.55, 0.12);
+        palTop    = float3(0.05, 0.50, 0.48);
+        palFringe = float3(0.55, 0.95, 0.75);
+    }
+    else if(auroraPaletteIndex < 8.5) // Daedric shrine
+    {
+        palLower  = float3(0.85, 0.03, 0.42);
+        palMiddle = float3(0.55, 0.02, 0.18);
+        palUpper  = float3(0.20, 0.02, 0.45);
+        palTop    = float3(0.04, 0.10, 0.42);
+        palFringe = float3(0.45, 1.00, 0.10);
+    }
+    else // Strider dusk
+    {
+        palLower  = float3(0.98, 0.72, 0.32);
+        palMiddle = float3(0.95, 0.30, 0.25);
+        palUpper  = float3(0.10, 0.55, 0.62);
+        palTop    = float3(0.14, 0.12, 0.55);
+        palFringe = float3(1.00, 0.45, 0.62);
+    }
+}
+
 float3 auroraRamp(float u)
 {
-    float3 c = lerp(auroraGreen, auroraCyan, smoothstep(0.12, 0.38, u));
-    c = lerp(c, auroraBlue, smoothstep(0.34, 0.60, u));
-    c = lerp(c, auroraViolet * 1.35, smoothstep(0.52, 0.85, u));
+    float3 c = lerp(palLower, palMiddle, smoothstep(0.12, 0.38, u));
+    c = lerp(c, palUpper, smoothstep(0.34, 0.60, u));
+    c = lerp(c, palTop, smoothstep(0.52, 0.85, u));
 
     // Pink fringe along the lower border.
-    return lerp(c, auroraPink * 1.7, 1.0 - smoothstep(0.02, 0.13, u));
+    return lerp(c, palFringe, 1.0 - smoothstep(0.02, 0.13, u));
 }
 
 // ------------------------------------------------------------
@@ -387,7 +474,7 @@ float3 sampleCurtain(
         result =
             (lerp(auroraRamp(saturate(uu)), float3(0.95, 0.09, 0.12),
                  auroraRedShift * smoothstep(0.05, 0.45, uu)) * vertical * brightness * crawl +
-             auroraViolet * roots * 0.9) *
+             palTop * roots * 0.7) *
             sheet * patches;
     }
 
@@ -556,6 +643,8 @@ float4 auroraPS(
     {
         return scene;
     }
+
+    selectPalette();
 
     float3 aurora = calculateAurora(direction);
 
