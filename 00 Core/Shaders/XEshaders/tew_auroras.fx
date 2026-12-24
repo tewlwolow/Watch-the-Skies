@@ -572,6 +572,16 @@ float4 auroraPS(
     // Screen blend. Cloud occlusion comes from depthMask above.
     scene.rgb += aurora * mask * (1.0 - saturate(scene.rgb));
 
+    // Deband: about one 8-bit step of fine noise, applied after
+    // blending so smooth gradients don't quantise into stripes.
+    float grain1 = frac(52.9829189 *
+        frac(dot(vpos, float2(0.06711056, 0.00583715))));
+    float grain2 = frac(52.9829189 *
+        frac(dot(vpos + 47.0, float2(0.00583715, 0.06711056))));
+
+    scene.rgb += (grain1 + grain2 - 1.0) / 255.0 *
+        saturate(mask * 20.0);
+
     return scene;
 }
 
