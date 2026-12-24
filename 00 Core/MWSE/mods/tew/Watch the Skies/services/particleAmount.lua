@@ -25,8 +25,10 @@ local allowedIndexes = { 5, 6, 9 }
 local particleAmountData = {
 	[5] = {
 		1000,
+		1100,
 		1200,
 		1300,
+		1350,
 		1400,
 
 		1500,
