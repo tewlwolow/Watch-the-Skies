@@ -209,6 +209,22 @@ local function getNight()
     return data.tewAurora
 end
 
+-- 0 in daylight, 1 at night, with a one hour fade at each end.
+-- Reads the current hours, so seasonalDaytime changes are followed.
+local function getNightFactor()
+    local wc = tes3.worldController
+    local weather = wc.weatherController
+    local nightStart = weather.sunsetHour + weather.sunsetDuration
+    local nightLength = (weather.sunriseHour - nightStart) % 24
+    local elapsed = (wc.hour.value - nightStart) % 24
+
+    if elapsed >= nightLength then
+        return 0.0
+    end
+
+    return clamp(math.min(elapsed, nightLength - elapsed), 0.0, 1.0)
+end
+
 local function updateTargets()
     local night = getNight()
     local lat = updateLatitude()
@@ -231,7 +247,8 @@ local function updateTargets()
     -- Most of the change happens between mid-Vvardenfell and Solstheim.
     local north = clamp((lat - 0.35) / 0.60, 0.0, 1.0)
 
-    target.auroraVisibility = active and getWeatherOpacity(weather) or 0.0
+    target.auroraVisibility = active
+        and getWeatherOpacity(weather) * getNightFactor() or 0.0
     target.auroraIntensity = lerp(0.75, 1.15, north) * night.power
     target.auroraAmount = north
     -- Elevation of the curtains: low on the horizon in the south.
