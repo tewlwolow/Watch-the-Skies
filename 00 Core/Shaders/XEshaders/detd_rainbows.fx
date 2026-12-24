@@ -43,7 +43,8 @@ float3 toWorld(float2 tex) {
 
 // ---------------- Lua-fed weather uniforms ----------------
 
-float rainDroplets = 1.0;
+// Start disabled until Lua supplies actual weather strength.
+float rainDroplets = 0.0;
 float rainFogginess = 0.0;
 float rainWindSpeed = 0.0;
 
@@ -51,9 +52,9 @@ float rainWindSpeed = 0.0;
 
 bool rainbowTestMode = false;
 
-float rainbowIntensity = 1.0;    // Reduced from 2.0 for a softer arc.
-float rainbowSaturation = 0.78;  // Reduced colour purity.
-float rainbowBrightness = 0.22;  // Reduced light output.
+float rainbowIntensity = 1.0;
+float rainbowSaturation = 0.78;
+float rainbowBrightness = 0.22;
 
 // ---------------- Physical Geometry ----------------
 
@@ -71,7 +72,6 @@ float horizonSoftness = 0.1;
 
 bool requireWetWeather = true;
 
-// More responsive to weak sunlight, allowing rainbows with subtle sun glare.
 float minSunVisibility = 0.005;
 float fullSunVisibility = 0.22;
 

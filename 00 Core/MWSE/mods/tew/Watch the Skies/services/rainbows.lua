@@ -1,47 +1,49 @@
--- rainbows.lua
--- Watch the Skies service module.
--- Module: tew.Watch the Skies.services.rainbows
---
--- Loads/enables detd_rainbows through MGE XE and feeds its
--- Lua-controlled weather uniforms.
--- Independent of Vapourmist.
-
 local rainbows = {}
 
 local common = require("tew.Watch the Skies.components.common")
 local debugLog = common.debugLog
 
--- Configuration
 local SHADER_NAME = "detd_rainbows"
-local POST_RAIN_FADE_SECONDS = 120
 
--- Watch the Skies particleAmountData ranges.
--- These are configured particle caps, used here as an intensity proxy.
+-- Post-rain fade duration in in-game seconds.
+local POST_RAIN_FADE_GAME_SECONDS = 45
+
+-- Weather enum values are used as table keys.
 local PARTICLE_RANGES = {
-    Rain = { minimum = 1000, maximum = 2650 },
-    Thunderstorm = { minimum = 1300, maximum = 3700 },
+    [tes3.weather.rain] = {
+        minimum = 1000,
+        maximum = 2650,
+    },
+    [tes3.weather.thunder] = {
+        minimum = 1300,
+        maximum = 3700,
+    },
 }
 
 local MINIMUM_WET_STRENGTH = 0.25
 
--- Artistic weather presets, not measured fog-density values.
--- Fog influence is also applied by the shader.
 local FOGGINESS_BY_WEATHER = {
-    Rain = 0.15,
-    Thunderstorm = 0.10,
-    Foggy = 1.0,
+    [tes3.weather.rain] = 0.15,
+    [tes3.weather.thunder] = 0.10,
+    [tes3.weather.foggy] = 1.0,
 }
 
--- State
 local shader
 local weatherController
+
 local lastWetDroplets = 0.0
 local lastWetWindSpeed = 0.0
-local postRainElapsed = POST_RAIN_FADE_SECONDS
+local lastWetTimestamp = nil
+
 local lastWritten = {}
 
 local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
+end
+
+local function getGameTimeSeconds()
+    -- Simulation timestamp is measured in in-game hours.
+    return tes3.getSimulationTimestamp(true) * 3600
 end
 
 local function getShader()
@@ -50,10 +52,14 @@ local function getShader()
     end
 
     if not shader then
-        shader = mge.shaders.find({ name = SHADER_NAME })
+        shader = mge.shaders.find({
+            name = SHADER_NAME,
+        })
 
         if not shader then
-            shader = mge.shaders.load({ name = SHADER_NAME })
+            shader = mge.shaders.load({
+                name = SHADER_NAME,
+            })
         end
     end
 
@@ -66,11 +72,13 @@ end
 
 local function setShaderVariable(name, value)
     local currentShader = getShader()
+
     if not currentShader then
         return false
     end
 
     local variables = currentShader.variables
+
     if not variables or variables[name] ~= "f" then
         return false
     end
@@ -83,29 +91,39 @@ local function setShaderVariable(name, value)
     return true
 end
 
+local function getParticleCount(weather)
+    if not weather then
+        return 0
+    end
+
+    -- maxParticles is inherited from tes3weather.
+    return weather.maxParticles or 0
+end
+
 local function getWetStrength(weather)
     if not weather then
         return 0.0
     end
 
-    local range = PARTICLE_RANGES[weather.name]
+    local range = PARTICLE_RANGES[weather.index]
+
     if not range then
         return 0.0
     end
 
-    local particles = weather.maxParticles
-    if type(particles) ~= "number" then
-        return MINIMUM_WET_STRENGTH
+    local particleCount = getParticleCount(weather)
+
+    if particleCount <= 0 then
+        return 0.0
     end
 
-    local normalized = clamp(
-        (particles - range.minimum) / (range.maximum - range.minimum),
-        0.0,
-        1.0
-    )
+    local normalized = (particleCount - range.minimum)
+        / (range.maximum - range.minimum)
+
+    normalized = clamp(normalized, 0.0, 1.0)
 
     return MINIMUM_WET_STRENGTH
-        + (1.0 - MINIMUM_WET_STRENGTH) * normalized
+        + normalized * (1.0 - MINIMUM_WET_STRENGTH)
 end
 
 local function getFogginess(weather)
@@ -113,7 +131,7 @@ local function getFogginess(weather)
         return 0.0
     end
 
-    return FOGGINESS_BY_WEATHER[weather.name] or 0.0
+    return FOGGINESS_BY_WEATHER[weather.index] or 0.0
 end
 
 local function getWindSpeed(weather)
@@ -121,34 +139,35 @@ local function getWindSpeed(weather)
         return 0.0
     end
 
+    -- windSpeed is inherited from tes3weather.
     return math.abs(weather.windSpeed or 0.0)
+end
+
+local function resetFade()
+    lastWetDroplets = 0.0
+    lastWetWindSpeed = 0.0
+    lastWetTimestamp = nil
 end
 
 function rainbows.init()
     weatherController = tes3.worldController.weatherController
+
     shader = nil
     lastWritten = {}
 
-    lastWetDroplets = 0.0
-    lastWetWindSpeed = 0.0
-    postRainElapsed = POST_RAIN_FADE_SECONDS
+    resetFade()
 
     if not getShader() then
-        debugLog(string.format(
-            "rainbows service: unable to load MGE XE shader '%s'.",
-            SHADER_NAME
-        ))
-    else
-        debugLog(string.format(
-            "rainbows service: loaded and enabled shader '%s'.",
-            SHADER_NAME
-        ))
+        debugLog("Rainbows: unable to find or load MGE XE shader.")
+        return
     end
+
+    debugLog("Rainbows: shader loaded and enabled.")
 
     rainbows.update()
 end
 
-function rainbows.update(e)
+function rainbows.update()
     if not tes3.player then
         return
     end
@@ -160,12 +179,14 @@ function rainbows.update(e)
         return
     end
 
-    -- Use currentWeather, not nextWeather, so pending transitions
-    -- do not activate wet-weather strength prematurely.
+    -- Use current weather, not nextWeather.
     local weather = weatherController.currentWeather
+
     if not weather then
         return
     end
+
+    local currentGameTime = getGameTimeSeconds()
 
     local wetStrength = getWetStrength(weather)
     local wetWindSpeed = getWindSpeed(weather)
@@ -174,65 +195,87 @@ function rainbows.update(e)
     local rainWindSpeed
 
     if wetStrength > 0.0 then
+        -- Active rain or thunderstorm.
         lastWetDroplets = wetStrength
         lastWetWindSpeed = wetWindSpeed
-        postRainElapsed = 0.0
+        lastWetTimestamp = currentGameTime
 
         rainDroplets = wetStrength
         rainWindSpeed = wetWindSpeed
     else
-        local delta = (e and e.delta) or 0.0
-        postRainElapsed = postRainElapsed + math.max(delta, 0.0)
+        -- No active rain. Fade according to elapsed in-game time.
+        if lastWetTimestamp then
+            local elapsedGameSeconds = math.max(
+                currentGameTime - lastWetTimestamp,
+                0.0
+            )
 
-        local fade = 1.0 - clamp(
-            postRainElapsed / POST_RAIN_FADE_SECONDS,
-            0.0,
-            1.0
-        )
+            local fade = 1.0 - clamp(
+                elapsedGameSeconds / POST_RAIN_FADE_GAME_SECONDS,
+                0.0,
+                1.0
+            )
 
-        rainDroplets = lastWetDroplets * fade
-        rainWindSpeed = lastWetWindSpeed * fade
+            rainDroplets = lastWetDroplets * fade
+            rainWindSpeed = lastWetWindSpeed * fade
 
-        if fade <= 0.0 then
-            lastWetDroplets = 0.0
-            lastWetWindSpeed = 0.0
+            if rainDroplets < 0.03 or fade <= 0.0 then
+                resetFade()
+                rainDroplets = 0.0
+                rainWindSpeed = 0.0
+            end
+        else
+            rainDroplets = 0.0
+            rainWindSpeed = 0.0
         end
     end
 
     local rainFogginess = getFogginess(weather)
 
-    setShaderVariable("rainDroplets", clamp(rainDroplets, 0.0, 1.0))
-    setShaderVariable("rainFogginess", clamp(rainFogginess, 0.0, 1.0))
-    setShaderVariable("rainWindSpeed", math.max(rainWindSpeed, 0.0))
+    setShaderVariable(
+        "rainDroplets",
+        clamp(rainDroplets, 0.0, 1.0)
+    )
+
+    setShaderVariable(
+        "rainFogginess",
+        clamp(rainFogginess, 0.0, 1.0)
+    )
+
+    setShaderVariable(
+        "rainWindSpeed",
+        math.max(rainWindSpeed, 0.0)
+    )
 end
 
 function rainbows.stop()
-    -- Reset values and disable the shader while the service is stopped.
     if shader then
         local variables = shader.variables
 
-        if variables and variables.rainDroplets == "f" then
-            shader.rainDroplets = 0.0
-        end
-        if variables and variables.rainFogginess == "f" then
-            shader.rainFogginess = 0.0
-        end
-        if variables and variables.rainWindSpeed == "f" then
-            shader.rainWindSpeed = 0.0
+        if variables then
+            if variables.rainDroplets == "f" then
+                shader.rainDroplets = 0.0
+            end
+
+            if variables.rainFogginess == "f" then
+                shader.rainFogginess = 0.0
+            end
+
+            if variables.rainWindSpeed == "f" then
+                shader.rainWindSpeed = 0.0
+            end
         end
 
         shader.enabled = false
     end
 
-    lastWetDroplets = 0.0
-    lastWetWindSpeed = 0.0
-    postRainElapsed = POST_RAIN_FADE_SECONDS
+    resetFade()
 
     shader = nil
     weatherController = nil
     lastWritten = {}
 
-    debugLog("rainbows service stopped.")
+    debugLog("Rainbows: service stopped.")
 end
 
 return rainbows
