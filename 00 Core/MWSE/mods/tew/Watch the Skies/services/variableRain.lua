@@ -15,9 +15,9 @@ local colourKeys = {
 
 -- Master rain data
 local rainTypes = {
-    { threshold = 1000, type = "light",  glare = 1.0, colourSource = 2 },
-    { threshold = 1500, type = "medium", glare = 0.7, colourSource = 3 },
-    { threshold = 2100, type = "heavy",  glare = 0.0, colourSource = 5 },
+    { threshold = 1000, type = "light",  glare = 1.0, colourSource = 2, brightness = 0.95, desaturation = 0.95, blend = 0.35, fogBlend = 0.65 },
+    { threshold = 1500, type = "medium", glare = 0.7, colourSource = 3, brightness = 0.90, desaturation = 0.92, blend = 0.35, fogBlend = 0.60 },
+    { threshold = 2100, type = "heavy",  glare = 0.0, colourSource = 5, brightness = 0.85, desaturation = 0.95, blend = 0.35, fogBlend = 0.55 },
 }
 
 -- Quick lookup by name
@@ -67,8 +67,9 @@ function variableRain.adjustColours(rainType)
 
     local glare = rainLookup[rainType].glare or defaultGlare
     local brightness = rainLookup[rainType].brightness or 0.85
-    local desat = rainLookup[rainType].desaturation or 0.72
-    local t = 0.55
+    local desat = math.max(0, math.min(1, rainLookup[rainType].desaturation or 1.0))
+    local t = math.max(0, math.min(1, rainLookup[rainType].blend or 0.35))
+    local fogBlend = math.max(0, math.min(1, rainLookup[rainType].fogBlend or 0.60))
 
     for _, key in ipairs(colourKeys) do
         if src == dst then
@@ -85,12 +86,12 @@ function variableRain.adjustColours(rainType)
             local lin = {}
 
             for i = 1, 3 do
-                local v = c[i]
+                local v = math.max(0, math.min(1, c[i]))
 
                 if v > 0.04045 then
                     lin[i] = ((v + 0.055) / 1.055) ^ 2.4
                 else
-                    lin[i] = v / 12.91
+                    lin[i] = v / 12.92
                 end
             end
 
@@ -128,6 +129,9 @@ function variableRain.adjustColours(rainType)
         -- === LCh -> sRGB (with chroma containment) ===
         local function toSRGB(LCh)
             local L, C, H = LCh[1], LCh[2], LCh[3]
+
+            L = math.max(0, math.min(100, L))
+            C = math.max(0, C)
 
             local function convert(L, C)
                 local a = C * math.cos(math.rad(H))
@@ -172,28 +176,36 @@ function variableRain.adjustColours(rainType)
             local low, high = 0, C
             local rgb = convert(L, C)
 
-            for _ = 1, 16 do
-                local ok = true
-
+            local function inGamut(rgb)
                 for i = 1, 3 do
                     if rgb[i] < 0 or rgb[i] > 1 then
-                        ok = false
+                        return false
+                    end
+                end
+
+                return true
+            end
+
+            if not inGamut(rgb) then
+                local bestRgb = convert(L, 0)
+
+                for _ = 1, 20 do
+                    local mid = 0.5 * (low + high)
+                    local candidate = convert(L, mid)
+
+                    if inGamut(candidate) then
+                        low = mid
+                        bestRgb = candidate
+                    else
+                        high = mid
+                    end
+
+                    if math.abs(high - low) < 0.01 then
                         break
                     end
                 end
 
-                if ok then
-                    low = C
-                else
-                    high = C
-                end
-
-                if math.abs(high - low) < 0.1 then
-                    break
-                end
-
-                C = 0.5 * (low + high)
-                rgb = convert(L, C)
+                rgb = bestRgb
             end
 
             for i = 1, 3 do
@@ -208,6 +220,14 @@ function variableRain.adjustColours(rainType)
 
         -- Hue shortest path
         local h1, h2 = sLCh[3], dLCh[3]
+
+        -- Avoid unreliable hue interpolation for near-neutral colours
+        if sLCh[2] < 0.001 then
+            h1 = h2
+        elseif dLCh[2] < 0.001 then
+            h2 = h1
+        end
+
         local dh = h2 - h1
 
         if dh > 180 then
@@ -219,13 +239,15 @@ function variableRain.adjustColours(rainType)
         end
 
         -- LCh interpolation
-        local L = math.lerp(sLCh[1], dLCh[1], t)
-        local C = math.lerp(sLCh[2], dLCh[2], t)
-        local H = h1 + dh * t
+        local blend = key:find("fog") and fogBlend or t
+
+        local L = math.lerp(sLCh[1], dLCh[1], blend)
+        local C = math.lerp(sLCh[2], dLCh[2], blend)
+        local H = h1 + dh * blend
 
         -- Brightness and slight desaturation
-        L = L * brightness
-        C = C * desat
+        L = math.max(0, math.min(100, L * brightness))
+        C = math.max(0, C * desat)
 
         local rgb = toSRGB({ L, C, H })
 
