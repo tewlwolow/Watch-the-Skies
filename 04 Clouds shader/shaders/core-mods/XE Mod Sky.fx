@@ -72,77 +72,55 @@ SkyVertOut CloudsVS(StatVertIn IN) {
     return SkyVS(IN);
 }
 
-
 //------------
 // Pixel cloud shader
 // Clouds rendering from XE Mod Sky by Dexter (vtastek) ported to MGE XE >= 0.16.0 and edited by tewlwolow
 
-// Controls the initial displacement when sampling cloud textures
-float disSample = 0.017;
+static const float disSample    = 0.017;  // self-shadow sample distance
+static const float dis1         = 2.8;    // warp noise tiling
+static const float dis3         = 0.018;  // warp strength
+static const float timeFactor   = 0.0028;
+static const float sunAmbMult   = 2.0;
+static const float incolFactor  = 0.4;
+static const float haloStrength = 0.9;
 
-// Controls the displacement of the clouds. Higher = more 'fragmented'
-float dis1 = 2.8;
-float dis3 = 0.018;
+float4 CloudsPS(SkyVertOut IN, float2 vpos : VPOS) : COLOR0 {
+    float3 eyeV = normalize(IN.skypos.xyz);
+    float3 sunDir = normalize(sunPos);
 
-// Controls the time factor for displacement. Higher = faster
-float timeFactor = 0.0028;
+    // Two noise taps give independent U and V warping
+    float2 nuv = IN.texcoords * dis1 - time * timeFactor;
+    float4 n1 = tex2D(sampBaseTex, nuv);
+    float4 n2 = tex2D(sampBaseTex, nuv.yx + 0.37);
+    float2 warp = float2(n1.r * n1.a, n2.r * n2.a) - 0.5;
+    float2 uv = IN.texcoords + dis3 * warp;
 
-// Controls the further clouds colour saturation with sun ambient colour. Higher = more sun ambient colour influence
-float sunAmbMult = 2;
+    float4 ca = tex2D(sampBaseTex, uv);
 
-// Controls the factor for output saturation with sun colour, basically a sort of contrast modifier
-float incolFactor = 0.4;
-
-float4 CloudsPS(SkyVertOut IN) : COLOR0 {
-    float4 c = 0; // Final color output
-    float4 clouds = 0; // Accumulated cloud color
-    int N = 4; // Number of iterations for cloud sampling
-    float3 eyeV = normalize(IN.skypos.xyz); // Normalized eye vector
-
-    // Iterate for cloud sampling
-    for (int i = 1; i <= N; i++)
-    {
-        float sd = (float)i / (float)N;
-        // Sample cloud texture and accumulate with exponential decay
-        clouds += exp(-sd * 0.1) * tex2Dlod(sampBaseTex, float4(IN.texcoords + disSample * (1 + sd) * (eyeV), 0, 0));
+    // Self-shadowing: look toward the sun
+    float2 toSun = normalize(sunDir.xy - eyeV.xy + 0.00001);
+    float3 density = 0;
+    for (int i = 1; i <= 4; i++) {
+        float2 offset = disSample * (1 + i / 4.0) * toSun;
+        density += tex2D(sampBaseTex, uv + offset).rgb;
     }
-    // Average the accumulated cloud color
-    clouds /= (float)N;
-    // Ensure cloud color is within valid range
-    clouds = saturate(1 - clouds);
+    float3 light = saturate(1 - density / 4);
 
-    // Sample additional cloud textures for displacement
-    float4 tur = tex2Dlod(sampBaseTex, float4(IN.texcoords * dis1 - float2(time * timeFactor, time * timeFactor), 0, 0));
-    float4 tur2 = tur/2;
+    float3 lit = lerp(saturate(sunAmb * sunAmbMult), sunCol, light);
 
-    // Sample main cloud texture with displacement
-    float4 ca = tex2Dlod(sampBaseTex, float4(IN.texcoords - dis3 * tur.r * tur2.a, 0, 0));
+    // More fog blending at the horizon, more contrast overhead
+    float fogAmount = lerp(0.95, 0.7, saturate(eyeV.z * 3));
+    lit = lerp(lit, fogColourSky(eyeV).rgb, fogAmount) * ca.rgb;
 
-    // Adjust cloud color based on sun and ambient light
-    clouds.rgb = lerp(saturate(sunAmb * sunAmbMult), sunCol, clouds.rgb);
+    float sunLum = dot(sunCol.rgb, float3(0.299, 0.587, 0.114));
+    float3 rgb = lerp(ca.rgb, lit, saturate(sunLum * incolFactor));
 
-    // Get fogColourSky
-    float4 fogColor = fogColourSky(normalize(IN.skypos.xyz));
+    // Sun-coloured halo, faded out as the sun sets
+    float halo = pow(max(0, dot(eyeV, sunDir)), 52);
+    halo *= saturate(sunDir.z * 4 + 0.4);
+    float3 tint = IN.color.rgb + sunCol.rgb * halo * haloStrength * ca.a * (1.5 - ca.a);
 
-    // Blend fog color with cloud color so we keep the influence of fog colour on clouds
-    clouds.rgb = lerp(clouds.rgb, fogColor.rgb, 0.8);
-
-    // Multiply by sun-influenced color, preserving alpha
-    clouds.rgb = ca.rgb * clouds.rgb * ca.a;
-    clouds.a = ca.a;
-
-    // Calc sunlight coefficients
-    float sunrim = clouds.r - 0.2;
-    float sund = max(0, dot(eyeV, normalize(sunPos)));
-    float sunarea = (1 - pow(sund, 52));
-    float sunarea2 = sunarea/12;
-
-    // Create a 'halo' effect by adjusting input color
-    float4 incol = IN.color;
-    incol.rgb += (0.85 + sunrim + sunarea2) * (1 - sunarea) * ca.a;
-
-    // Combine input color with the lerped cloud color based on sun color
-    c = incol * lerp(ca, clouds, sunCol.r * incolFactor);
-
-    return c; // Final color output
+    float4 c = float4(tint * rgb, IN.color.a * ca.a);
+    c.rgb += ditherSky[vpos.x % 4][vpos.y % 4];
+    return c;
 }
