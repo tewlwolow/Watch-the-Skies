@@ -38,16 +38,109 @@ local FOGGINESS_BY_WEATHER = {
     [tes3.weather.foggy] = 1.0,
 }
 
--- Fogbow tuning.
+-- Fogbow tuning (Now controls the "Spectral Glory" effect)
 local FOGBOW_FOG_STRENGTH = 1.0
 
--- All shader variables controlled by this service.
+-- ============================================================
+-- CONFIGURATION
+-- ============================================================
+local CONFIG = {
+    -- Uncanny / Atmospheric controls
+    uncannyFactor = 0.5,
+    supernumeraryStrength = 0.2, -- DISABLED: Concentric rings removed
+
+    -- General
+    rainbowIntensity = 1.30,  -- INCREASED: Slightly more visible
+    rainbowSaturation = 0.67,
+    rainbowBrightness = 0.25, -- INCREASED: Better color pop
+
+    -- Fogbow (Reworked to Spectral Glory)
+    fogbowIntensity = 0.35,
+    fogbowSoftness = 4.2,
+
+    -- Colour mood
+    fogTintAmount = 0.25,
+    ashTintAmount = 0.75,
+
+    -- Physical Geometry
+    violetAngle = 40.0,
+    redAngle = 42.0,
+    angularSoftness = 2.0,
+    maxSunElevation = 42.0,
+    sunElevationFade = 2.3,
+    horizonCutoff = -10.0,
+    horizonSoftness = 4.0,
+
+    -- Weather
+    requireWetWeather = true,
+    minSunVisibility = 0.005,
+    fullSunVisibility = 0.22,
+
+    -- Occlusion
+    rainbowSkyOnly = true,
+    cloudContrast = 0.35,
+    hazeStart = 6000.0,
+    hazeFull = 40000.0,
+    hazeAmount = 0.45,
+
+    -- Atmosphere
+    breakupEnabled = true,
+    breakupAmount = 0.30,
+    breakupScale = 3.0,
+    breakupSpeed = 0.08,
+
+    -- Secondary Bow
+    secondaryEnabled = true,
+    secondaryStrength = 0.12,
+    secondaryRedAngle = 50.5,
+    secondaryVioletAngle = 53.5,
+    darkBandEnabled = true,
+    darkBandStrength = 0.035,
+    insideGlow = 0.025,
+}
+
+-- All shader variables controlled or initialized by this service.
 local SHADER_VARIABLES = {
     "rainDroplets",
     "rainFogginess",
     "rainWindSpeed",
     "rainbowAshTint",
     "fogbowStrength",
+    "uncannyFactor",
+    "supernumeraryStrength",
+    "rainbowIntensity",
+    "rainbowSaturation",
+    "rainbowBrightness",
+    "fogbowIntensity",
+    "fogbowSoftness",
+    "fogTintAmount",
+    "ashTintAmount",
+    "violetAngle",
+    "redAngle",
+    "angularSoftness",
+    "maxSunElevation",
+    "sunElevationFade",
+    "horizonCutoff",
+    "horizonSoftness",
+    "requireWetWeather",
+    "minSunVisibility",
+    "fullSunVisibility",
+    "rainbowSkyOnly",
+    "cloudContrast",
+    "hazeStart",
+    "hazeFull",
+    "hazeAmount",
+    "breakupEnabled",
+    "breakupAmount",
+    "breakupScale",
+    "breakupSpeed",
+    "secondaryEnabled",
+    "secondaryStrength",
+    "secondaryRedAngle",
+    "secondaryVioletAngle",
+    "darkBandEnabled",
+    "darkBandStrength",
+    "insideGlow",
 }
 
 local shader
@@ -69,14 +162,10 @@ local lastWritten = {}
 -- ============================================================
 
 local function clamp(value, minimum, maximum)
-    return math.max(
-        minimum,
-        math.min(maximum, value)
-    )
+    return math.max(minimum, math.min(maximum, value))
 end
 
 local function getGameTimeSeconds()
-    -- Simulation timestamp is measured in in-game hours.
     return tes3.getSimulationTimestamp(true) * 3600
 end
 
@@ -86,11 +175,7 @@ local function getShader()
     end
 
     if not shader then
-        shader = mge.shaders.find({
-            name = SHADER_NAME,
-        }) or mge.shaders.load({
-            name = SHADER_NAME,
-        })
+        shader = mge.shaders.find({ name = SHADER_NAME }) or mge.shaders.load({ name = SHADER_NAME })
     end
 
     if shader then
@@ -102,14 +187,12 @@ end
 
 local function setShaderVariable(name, value)
     local currentShader = getShader()
-
-    if not currentShader then
+    if not currentShader or not currentShader.variables then
         return false
     end
 
-    local variables = currentShader.variables
-
-    if not variables or variables[name] ~= "f" then
+    local varType = currentShader.variables[name]
+    if varType ~= "f" and varType ~= "b" then
         return false
     end
 
@@ -126,40 +209,26 @@ end
 -- ============================================================
 
 local function getWetStrength(weather)
-    -- Only rain and thunderstorms contribute wetness.
-    -- Snow is intentionally excluded.
-
     local range = PARTICLE_RANGES[weather.index]
-
-    if not range then
-        return 0.0
-    end
+    if not range then return 0.0 end
 
     local particleCount = weather.maxParticles or 0
-
-    if particleCount <= 0 then
-        return 0.0
-    end
+    if particleCount <= 0 then return 0.0 end
 
     local normalized = clamp(
-        (particleCount - range.minimum)
-        / (range.maximum - range.minimum),
-        0.0,
-        1.0
+        (particleCount - range.minimum) / (range.maximum - range.minimum),
+        0.0, 1.0
     )
 
-    return MINIMUM_WET_STRENGTH
-        + normalized * (1.0 - MINIMUM_WET_STRENGTH)
+    return MINIMUM_WET_STRENGTH + normalized * (1.0 - MINIMUM_WET_STRENGTH)
 end
 
 local function getRegionId()
     local cell = tes3.player.cell
     local region = cell and cell.region
-
     if region then
         lastRegionId = region.id
     end
-
     return lastRegionId
 end
 
@@ -169,19 +238,15 @@ end
 
 local function updateFogbow(weather)
     local strength = 0.0
-
     if weather.index == tes3.weather.foggy then
         strength = FOGBOW_FOG_STRENGTH
     end
 
-    setShaderVariable(
-        "fogbowStrength",
-        strength
-    )
+    setShaderVariable("fogbowStrength", strength)
 
     if strength > 0.0 and not fogbowLogged then
         fogbowLogged = true
-        debugLog("Rainbows: fogbow active.")
+        debugLog("Rainbows: Spectral Glory (fogbow) active.")
     elseif strength <= 0.0 then
         fogbowLogged = false
     end
@@ -203,10 +268,7 @@ end
 
 local function cancelTimer()
     if updateTimer then
-        pcall(function()
-            updateTimer:cancel()
-        end)
-
+        pcall(function() updateTimer:cancel() end)
         updateTimer = nil
     end
 end
@@ -217,33 +279,30 @@ end
 
 function rainbows.init()
     weatherController = tes3.worldController.weatherController
-
     shader = nil
     lastWritten = {}
     lastRegionId = nil
-
     fogbowLogged = false
 
     resetFade()
     cancelTimer()
 
     if not getShader() then
-        debugLog(
-            "Rainbows: unable to find or load MGE XE shader."
-        )
-
+        debugLog("Rainbows: unable to find or load MGE XE shader.")
         return
     end
 
-    debugLog(
-        "Rainbows: shader loaded and enabled."
-    )
+    debugLog("Rainbows: shader loaded and enabled.")
+
+    -- Apply static configuration values to the shader
+    for key, value in pairs(CONFIG) do
+        setShaderVariable(key, value)
+    end
 
     updateTimer = timer.start({
         type = timer.simulate,
         duration = UPDATE_INTERVAL,
         iterations = -1,
-
         callback = function()
             rainbows.update()
         end,
@@ -257,23 +316,13 @@ end
 -- ============================================================
 
 function rainbows.update()
-    if not tes3.player then
-        return
-    end
+    if not tes3.player then return end
 
-    weatherController = weatherController
-        or tes3.worldController.weatherController
+    weatherController = weatherController or tes3.worldController.weatherController
+    if not weatherController then return end
 
-    if not weatherController then
-        return
-    end
-
-    -- Use current weather, not nextWeather.
     local weather = weatherController.currentWeather
-
-    if not weather then
-        return
-    end
+    if not weather then return end
 
     local currentGameTime = getGameTimeSeconds()
     local wetStrength = getWetStrength(weather)
@@ -282,32 +331,17 @@ function rainbows.update()
     local rainWindSpeed = 0.0
 
     if wetStrength > 0.0 then
-        -- Active rain or thunderstorm.
-
         lastWetDroplets = wetStrength
-
-        lastWetWindSpeed = math.abs(
-            weather.windSpeed or 0.0
-        )
-
+        lastWetWindSpeed = math.abs(weather.windSpeed or 0.0)
         lastWetTimestamp = currentGameTime
 
         rainDroplets = lastWetDroplets
         rainWindSpeed = lastWetWindSpeed
     elseif lastWetTimestamp then
-        -- No precipitation.
-        -- Hold, then fade by elapsed in-game time.
-
-        local elapsed = math.max(
-            currentGameTime - lastWetTimestamp,
-            0.0
-        )
-
+        local elapsed = math.max(currentGameTime - lastWetTimestamp, 0.0)
         local fade = 1.0 - clamp(
-            (elapsed - POST_RAIN_HOLD_GAME_SECONDS)
-            / POST_RAIN_FADE_GAME_SECONDS,
-            0.0,
-            1.0
+            (elapsed - POST_RAIN_HOLD_GAME_SECONDS) / POST_RAIN_FADE_GAME_SECONDS,
+            0.0, 1.0
         )
 
         if fade > 0.0 then
@@ -318,30 +352,13 @@ function rainbows.update()
         end
     end
 
-    -- Region tint.
     local regionId = getRegionId()
 
-    setShaderVariable(
-        "rainDroplets",
-        clamp(rainDroplets, 0.0, 1.0)
-    )
+    setShaderVariable("rainDroplets", clamp(rainDroplets, 0.0, 1.0))
+    setShaderVariable("rainFogginess", FOGGINESS_BY_WEATHER[weather.index] or 0.0)
+    setShaderVariable("rainWindSpeed", rainWindSpeed)
+    setShaderVariable("rainbowAshTint", regionId and ASH_REGIONS[regionId] or 0.0)
 
-    setShaderVariable(
-        "rainFogginess",
-        FOGGINESS_BY_WEATHER[weather.index] or 0.0
-    )
-
-    setShaderVariable(
-        "rainWindSpeed",
-        rainWindSpeed
-    )
-
-    setShaderVariable(
-        "rainbowAshTint",
-        regionId and ASH_REGIONS[regionId] or 0.0
-    )
-
-    -- Independent atmospheric effect.
     updateFogbow(weather)
 end
 
@@ -354,24 +371,23 @@ function rainbows.stop()
 
     if shader then
         local variables = shader.variables
-
         if variables then
             for _, name in ipairs(SHADER_VARIABLES) do
-                if variables[name] == "f" then
+                local varType = variables[name]
+                if varType == "f" then
                     shader[name] = 0.0
+                elseif varType == "b" then
+                    shader[name] = false
                 end
             end
         end
-
         shader.enabled = false
     end
 
     resetFade()
-
     shader = nil
     weatherController = nil
     lastWritten = {}
-
     fogbowLogged = false
 
     debugLog("Rainbows: service stopped.")
