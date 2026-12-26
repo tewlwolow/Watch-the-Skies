@@ -88,12 +88,15 @@ float4 CloudsPS(SkyVertOut IN, float2 vpos : VPOS) : COLOR0 {
     float3 eyeV = normalize(IN.skypos.xyz);
     float3 sunDir = normalize(sunPos);
 
-    // Two noise taps give independent U and V warping
-    float2 nuv = IN.texcoords * dis1 - time * timeFactor;
-    float4 n1 = tex2D(sampBaseTex, nuv);
-    float4 n2 = tex2D(sampBaseTex, nuv.yx + 0.37);
-    float2 warp = float2(n1.r * n1.a, n2.r * n2.a) - 0.5;
-    float2 uv = IN.texcoords + dis3 * warp;
+    // Two layers drifting in different directions, so the shapes evolve
+    float2 nuv1 = IN.texcoords * 3 - time * timeFactor;
+    float2 nuv2 = IN.texcoords * 2 + float2(0.7, -0.4) * time * timeFactor;
+    float4 n1 = tex2D(sampBaseTex, nuv1);
+    float4 n2 = tex2D(sampBaseTex, nuv2);
+
+    // One shared offset for U and V, at about the original strength
+    float swirl = (n1.r * n1.a + n2.r * n2.a) * 0.25;
+    float2 uv = IN.texcoords - dis3 * swirl;
 
     float4 ca = tex2D(sampBaseTex, uv);
 
@@ -115,6 +118,10 @@ float4 CloudsPS(SkyVertOut IN, float2 vpos : VPOS) : COLOR0 {
     float sunLum = dot(sunCol.rgb, float3(0.299, 0.587, 0.114));
     float3 rgb = lerp(ca.rgb, lit, saturate(sunLum * incolFactor));
 
+    float lowSun = saturate(1 - abs(sunDir.z) * 3);
+    float facing = pow(saturate(dot(eyeV, sunDir) * 0.5 + 0.5), 4);
+    rgb *= lerp(1, float3(1.15, 0.95, 0.8), lowSun * facing);
+
     // Sun-coloured halo, faded out as the sun sets
     float halo = pow(max(0, dot(eyeV, sunDir)), 52);
     halo *= saturate(sunDir.z * 4 + 0.4);
@@ -122,5 +129,6 @@ float4 CloudsPS(SkyVertOut IN, float2 vpos : VPOS) : COLOR0 {
 
     float4 c = float4(tint * rgb, IN.color.a * ca.a);
     c.rgb += ditherSky[vpos.x % 4][vpos.y % 4];
+    c.a *= lerp(0.6, 1.0, smoothstep(0.0, 0.2, eyeV.z));
     return c;
 }
