@@ -38,27 +38,19 @@ local FOGGINESS_BY_WEATHER = {
     [tes3.weather.foggy] = 1.0,
 }
 
--- Fogbow tuning (Now controls the "Spectral Glory" effect)
--- REDUCED: Subtler base strength (was 1.0)
-local FOGBOW_FOG_STRENGTH = 0.4
-
 -- ============================================================
 -- CONFIGURATION
 -- ============================================================
 local CONFIG = {
+    -- These override the values in the .fx file.
+
     -- Uncanny / Atmospheric controls
-    uncannyFactor = 0.5,
-    supernumeraryStrength = 0.2, -- DISABLED: Concentric rings removed
+    uncannyFactor = 0.75,
 
     -- General
-    rainbowIntensity = 1.30,
+    rainbowIntensity = 1.02,
     rainbowSaturation = 0.67,
-    rainbowBrightness = 0.25,
-
-    -- Fogbow (Reworked to Spectral Glory)
-    fogbowIntensity = 0.15,    -- REDUCED: Much subtler, fainter effect
-    fogbowSoftness = 6.0,      -- INCREASED: Softer, more diffuse spread
-    fogbowRarityChance = 0.15, -- NEW: ~15% chance to appear during foggy weather
+    rainbowBrightness = 0.18,
 
     -- Colour mood
     fogTintAmount = 0.25,
@@ -107,14 +99,10 @@ local SHADER_VARIABLES = {
     "rainFogginess",
     "rainWindSpeed",
     "rainbowAshTint",
-    "fogbowStrength",
     "uncannyFactor",
-    "supernumeraryStrength",
     "rainbowIntensity",
     "rainbowSaturation",
     "rainbowBrightness",
-    "fogbowIntensity",
-    "fogbowSoftness",
     "fogTintAmount",
     "ashTintAmount",
     "violetAngle",
@@ -154,8 +142,6 @@ local lastWetWindSpeed = 0.0
 local lastWetTimestamp = nil
 
 local lastRegionId = nil
-
-local fogbowLogged = false
 
 local lastWritten = {}
 
@@ -235,38 +221,6 @@ local function getRegionId()
 end
 
 -- ============================================================
--- FOGBOW
--- ============================================================
-
-local function updateFogbow(weather)
-    local strength = 0.0
-    if weather.index == tes3.weather.foggy then
-        -- Deterministic rarity check: stable per in-game hour to prevent flickering
-        local time = tes3.getSimulationTimestamp(true)
-        local day = math.floor(time)
-        local hour = math.floor((time - day) * 24)
-        local seed = day * 100 + hour
-
-        -- Simple 1D hash function to get a stable 0.0-1.0 value for this specific hour
-        local hash = math.abs(math.sin(seed * 12.9898)) * 43758.5453
-        local chance = (hash - math.floor(hash))
-
-        if chance < CONFIG.fogbowRarityChance then
-            strength = FOGBOW_FOG_STRENGTH
-        end
-    end
-
-    setShaderVariable("fogbowStrength", strength)
-
-    if strength > 0.0 and not fogbowLogged then
-        fogbowLogged = true
-        debugLog("Rainbows: Spectral Glory (fogbow) active (rare occurrence).")
-    elseif strength <= 0.0 then
-        fogbowLogged = false
-    end
-end
-
--- ============================================================
 -- POST-RAIN FADE
 -- ============================================================
 
@@ -296,7 +250,6 @@ function rainbows.init()
     shader = nil
     lastWritten = {}
     lastRegionId = nil
-    fogbowLogged = false
 
     resetFade()
     cancelTimer()
@@ -372,8 +325,6 @@ function rainbows.update()
     setShaderVariable("rainFogginess", FOGGINESS_BY_WEATHER[weather.index] or 0.0)
     setShaderVariable("rainWindSpeed", rainWindSpeed)
     setShaderVariable("rainbowAshTint", regionId and ASH_REGIONS[regionId] or 0.0)
-
-    updateFogbow(weather)
 end
 
 -- ============================================================
@@ -402,7 +353,6 @@ function rainbows.stop()
     shader = nil
     weatherController = nil
     lastWritten = {}
-    fogbowLogged = false
 
     debugLog("Rainbows: service stopped.")
 end

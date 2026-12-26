@@ -1,6 +1,8 @@
+int mgeflags = 9;
+
 // ============================================================
 // tew_rainbows.fx - MGE XE
-// Sun rainbows and subtle weather-coloured fogbows.
+// Sun rainbows with an alien cast.
 // Lua-fed by Watch the Skies MWSE service.
 // ============================================================
 
@@ -11,6 +13,7 @@ float3 sunpos;
 float3 fogcol;
 float sunvis;
 float time;
+float2 rcpres;
 bool isInterior;
 bool isUnderwater;
 
@@ -25,6 +28,13 @@ sampler s0 = sampler_state {
 
 sampler s2 = sampler_state {
     texture = <depthframe>;
+    addressu = clamp; addressv = clamp;
+    magfilter = linear; minfilter = linear;
+};
+
+// Same image with linear filtering, for the blur.
+sampler s1 = sampler_state {
+    texture = <lastshader>;
     addressu = clamp; addressv = clamp;
     magfilter = linear; minfilter = linear;
 };
@@ -46,24 +56,31 @@ float rainDroplets = 0.0;
 float rainFogginess = 0.0;
 float rainWindSpeed = 0.0;
 float rainbowAshTint = 0.0;
-float fogbowStrength = 0.0;
 
 // NEW: Uncanny / Atmospheric controls
-float uncannyFactor = 0.5;          // 0.0 = realistic, 1.0 = full Morrowind alien feel
+float uncannyFactor = 0.75;         // 0.0 = realistic, 1.0 = full Morrowind alien feel
 float supernumeraryStrength = 0.0;  // DISABLED: Concentric rings removed per request
 
 // ---------------- General ----------------
 
 bool rainbowTestMode = false;
 
-float rainbowIntensity = 1.30;      // INCREASED: Slightly more visible
+float rainbowIntensity = 1.02;
 float rainbowSaturation = 0.67;
-float rainbowBrightness = 0.25;     // INCREASED: Better pop
+float rainbowBrightness = 0.18;
+float colourBoost = 1.15;           // colour without extra brightness
 
-// ---------------- Fogbow (Reworked to Spectral Glory) ----------------
+// ---------------- Lens: what the bow does to the view ----------------
 
-float fogbowIntensity = 0.35;       // Adjusted for the new smaller glory effect
-float fogbowSoftness = 4.0;         // Tighter, weirder spread
+float lensBlur = 11.0;              // blur radius in pixels at 1080p
+float lensBend = 10.0;              // how far the view is pushed, pixels at 1080p
+float lensSplit = 0.35;             // red/blue separation of the bent view
+
+// ---------------- Alien details ----------------
+
+float threadAmount = 0.55;          // fine filaments across the band
+float seamDepth = 0.55;             // thin dark crack along the bow
+float pulseAmount = 0.35;           // slow light crawling along the arc
 
 // ---------------- Colour mood ----------------
 
@@ -184,6 +201,32 @@ float angularBand(float angleDegrees, float innerAngle, float outerAngle, float 
     return lower * upper;
 }
 
+// Blurs and bends the view behind the bow. Much closer objects are not
+// sampled, so foreground silhouettes don't smear into the sky.
+float3 lensView(float2 tex, float2 outward, float amount, float depth) {
+    float scale = amount / (rcpres.y * 1080.0);
+    float2 bent = tex + outward * rcpres * lensBend * scale;
+
+    float3 total = float3(0.0, 0.0, 0.0);
+    float count = 0.0;
+
+    for (int i = 0; i < 12; i++) {
+        float r = sqrt((float(i) + 0.5) / 12.0);
+        float a = float(i) * 2.39996;
+        float2 uv = bent + float2(cos(a), sin(a)) * r * rcpres * lensBlur * scale;
+
+        if (sample0(s2, uv).r > min(depth * 0.5, hazeStart)) {
+            float2 split = outward * rcpres * lensBend * lensSplit * scale;
+            total.r += sample0(s1, uv + split).r;
+            total.g += sample0(s1, uv).g;
+            total.b += sample0(s1, uv - split).b;
+            count += 1.0;
+        }
+    }
+
+    return count > 0.0 ? total / count : sample0(s1, tex).rgb;
+}
+
 // ---------------- Main pass ----------------
 
 float4 rainbowPS(float2 tex : TEXCOORD0, float2 vpos : VPOS) : COLOR0 {
@@ -212,6 +255,15 @@ float4 rainbowPS(float2 tex : TEXCOORD0, float2 vpos : VPOS) : COLOR0 {
         float warp = (wave * 0.7 + n * 0.3 - 0.5) * 3.0 * uncannyFactor; 
         effectiveSunAngle += warp;
     }
+
+    float2 slope = float2(ddx(effectiveSunAngle), ddy(effectiveSunAngle));
+    float2 outward = slope / max(length(slope), 0.000001);
+
+    // Position around the arc as a point on a circle, so there is no seam.
+    float3 side = normalize(cross(-sunDir, float3(0.0, 0.001, 1.0)));
+    float3 up = cross(side, -sunDir);
+    float2 ring = float2(dot(dirN, side), dot(dirN, up));
+    ring /= max(length(ring), 0.0001);
 
     // ---------------- Sun geometry ----------------
 
@@ -250,7 +302,8 @@ float4 rainbowPS(float2 tex : TEXCOORD0, float2 vpos : VPOS) : COLOR0 {
     float atmosphericMask = 1.0;
     if (breakupEnabled) {
         float2 noisePos = (dirN.xy + dirN.z * float2(0.37, 0.81)) * breakupScale;
-        noisePos += time * breakupSpeed * (1.0 + rainWindSpeed) * float2(0.2, 0.08);
+        // Wind is not multiplied into time: as it fades, the pattern would jump.
+        noisePos += time * breakupSpeed * float2(0.2, 0.08);
         float n = fbm2(noisePos);
         float patchy = 0.30 + 0.70 * smoothstep(0.22, 0.82, n);
         atmosphericMask = lerp(1.0, patchy, breakupAmount);
@@ -267,6 +320,19 @@ float4 rainbowPS(float2 tex : TEXCOORD0, float2 vpos : VPOS) : COLOR0 {
     float fogColourBlend = fogFactor * 0.16;
 
     float commonMask = weatherMask * horizonMask * depthMask * atmosphericMask * contrastBoost * fogVisibility;
+
+    // ---------------- Lens ----------------
+
+    float lens = angularBand(effectiveSunAngle, primaryInner - 0.5, primaryOuter + 0.5, angularSoftness * 1.5)
+               * sunSourceMask * weatherMask * horizonMask
+               * smoothstep(hazeStart, hazeStart * 2.0, depth * length(dir));
+
+    if (lens > 0.01) {
+        // A slow shiver, so the view behind seems to move like liquid.
+        float shiver = 1.0 + 0.5 * uncannyFactor * sin(effectiveSunAngle * 2.5 - time * 0.7);
+        float3 behind = lensView(tex, outward * shiver, lens, depth);
+        scene.rgb = lerp(scene.rgb, behind, saturate(lens * 1.5));
+    }
 
     // ========================================================
     // SUN RAINBOW
@@ -307,52 +373,24 @@ float4 rainbowPS(float2 tex : TEXCOORD0, float2 vpos : VPOS) : COLOR0 {
     primaryColour = lerp(primaryColour, scene.rgb, fogColourBlend);
     secondaryColour = lerp(secondaryColour, scene.rgb, fogColourBlend);
 
-    float3 rainbowLight = primaryColour * primaryAlpha + secondaryColour * secondaryAlpha;
+    float threads = noise2D(ring * 38.0 + float2(time * 0.1, effectiveSunAngle * 0.15));
+    float threadMask = lerp(1.0, 0.45 + 1.10 * threads, threadAmount * uncannyFactor);
+
+    float seamCentre = lerp(primaryInner, primaryOuter, 0.45)
+                     + (noise2D(ring * 11.0 - time * 0.035) - 0.5) * 0.9;
+    float seamMask = 1.0 - seamDepth * uncannyFactor * bell(effectiveSunAngle, seamCentre, 0.22);
+
+    float pulse = noise2D(ring * 5.0 + float2(time * 0.25, -time * 0.18));
+    float pulseMask = 1.0 + pulseAmount * uncannyFactor * (smoothstep(0.45, 0.85, pulse) * 2.0 - 0.5);
+
+    float3 rainbowLight = primaryColour * primaryAlpha * threadMask * seamMask * pulseMask
+                        + secondaryColour * secondaryAlpha * (2.0 - threadMask);
 
     float inside = smoothstep(25.0, 40.0, sunAngle) * (1.0 - smoothstep(39.0, 42.0, sunAngle));
     rainbowLight += inside * insideGlow * rainbowIntensity * sunSourceMask * commonMask;
 
     float lowSun = 1.0 - smoothstep(2.0, 18.0, sunElevation);
     rainbowLight *= lerp(float3(1, 1, 1), float3(1.0, 0.65, 0.40), lowSun);
-
-    // ========================================================
-    // FOGBOW (REWORKED: Spectral Glory)
-    // Smaller, weirder, with eerie pulsing and faint prismatic fringes.
-    // ========================================================
-
-    if (fogbowStrength > 0.001) {
-        float gloryRadius = 12.0;         // Slightly smaller, more intimate
-        float gloryWidth = fogbowSoftness; // NOW USED: Tied to the configurable softness
-        
-        // Slight elliptical warp for uncanny feel (reduced amplitude for subtlety)
-        float warp = sin(dirN.x * 3.0 + dirN.y * 2.5 + time * 0.2) * 1.0 * uncannyFactor;
-        
-        float distFromCenter = abs(sunAngle - (gloryRadius + warp));
-        float gloryBase = 1.0 - smoothstep(0.0, gloryWidth, distFromCenter);
-        
-        // Eerie, shifting colors - SUBTLER
-        float3 gloryColour = float3(0.96, 0.96, 0.97); // base ghostly white
-        
-        // Inner prismatic/fractured fringe (reduced intensity)
-        float fringe = 1.0 - smoothstep(0.0, gloryWidth * 0.5, distFromCenter);
-        gloryColour += float3(0.08, 0.03, 0.12) * fringe;       // faint pale violet inner
-        gloryColour += float3(0.03, 0.10, 0.05) * (1.0 - fringe); // faint sickly green outer
-        
-        // Very subtle pulsing animation (reduced amplitude and speed)
-        gloryColour *= 1.0 + 0.06 * sin(time * 0.8 + distFromCenter * 1.5);
-        
-        float fogLuma = max(dot(max(fogcol, 0.0), LUMA), 0.05);
-        float3 weatherFogHue = clamp(fogcol / fogLuma, 0.0, 2.0);
-        gloryColour = lerp(gloryColour, weatherFogHue, fogFactor * 0.3); // Reduced blend
-        
-        float fogbowSunMask = sunriseMask * highSunMask;
-        if (rainbowTestMode) fogbowSunMask = 1.0;
-        
-        float gloryAlpha = gloryBase * fogbowStrength * fogbowIntensity 
-                         * fogbowSunMask * horizonMask * depthMask * atmosphericMask * fogFactor;
-                         
-        rainbowLight += gloryColour * gloryAlpha;
-    }
 
     // ---------------- Ash tint ----------------
 
@@ -370,6 +408,10 @@ float4 rainbowPS(float2 tex : TEXCOORD0, float2 vpos : VPOS) : COLOR0 {
     float3 baseLdr = saturate(scene.rgb);
     float3 hdrExcess = max(scene.rgb - 1.0, 0.0);
     float3 screened = 1.0 - (1.0 - baseLdr) * (1.0 - saturate(rainbowLight));
+    // Screen blending alone washes colours out on a bright sky.
+    float3 chroma = rainbowLight - dot(rainbowLight, LUMA) * float3(1.0, 1.0, 1.0);
+    screened = saturate(screened + chroma * colourBoost);
+
     scene.rgb = screened + hdrExcess;
 
     return scene;
