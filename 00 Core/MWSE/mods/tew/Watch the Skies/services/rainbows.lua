@@ -39,7 +39,8 @@ local FOGGINESS_BY_WEATHER = {
 }
 
 -- Fogbow tuning (Now controls the "Spectral Glory" effect)
-local FOGBOW_FOG_STRENGTH = 1.0
+-- REDUCED: Subtler base strength (was 1.0)
+local FOGBOW_FOG_STRENGTH = 0.4
 
 -- ============================================================
 -- CONFIGURATION
@@ -50,13 +51,14 @@ local CONFIG = {
     supernumeraryStrength = 0.2, -- DISABLED: Concentric rings removed
 
     -- General
-    rainbowIntensity = 1.30,  -- INCREASED: Slightly more visible
+    rainbowIntensity = 1.30,
     rainbowSaturation = 0.67,
-    rainbowBrightness = 0.25, -- INCREASED: Better color pop
+    rainbowBrightness = 0.25,
 
     -- Fogbow (Reworked to Spectral Glory)
-    fogbowIntensity = 0.35,
-    fogbowSoftness = 4.2,
+    fogbowIntensity = 0.15,    -- REDUCED: Much subtler, fainter effect
+    fogbowSoftness = 6.0,      -- INCREASED: Softer, more diffuse spread
+    fogbowRarityChance = 0.15, -- NEW: ~15% chance to appear during foggy weather
 
     -- Colour mood
     fogTintAmount = 0.25,
@@ -239,14 +241,26 @@ end
 local function updateFogbow(weather)
     local strength = 0.0
     if weather.index == tes3.weather.foggy then
-        strength = FOGBOW_FOG_STRENGTH
+        -- Deterministic rarity check: stable per in-game hour to prevent flickering
+        local time = tes3.getSimulationTimestamp(true)
+        local day = math.floor(time)
+        local hour = math.floor((time - day) * 24)
+        local seed = day * 100 + hour
+
+        -- Simple 1D hash function to get a stable 0.0-1.0 value for this specific hour
+        local hash = math.abs(math.sin(seed * 12.9898)) * 43758.5453
+        local chance = (hash - math.floor(hash))
+
+        if chance < CONFIG.fogbowRarityChance then
+            strength = FOGBOW_FOG_STRENGTH
+        end
     end
 
     setShaderVariable("fogbowStrength", strength)
 
     if strength > 0.0 and not fogbowLogged then
         fogbowLogged = true
-        debugLog("Rainbows: Spectral Glory (fogbow) active.")
+        debugLog("Rainbows: Spectral Glory (fogbow) active (rare occurrence).")
     elseif strength <= 0.0 then
         fogbowLogged = false
     end

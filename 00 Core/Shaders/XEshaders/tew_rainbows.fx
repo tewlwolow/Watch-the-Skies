@@ -321,29 +321,29 @@ float4 rainbowPS(float2 tex : TEXCOORD0, float2 vpos : VPOS) : COLOR0 {
     // ========================================================
 
     if (fogbowStrength > 0.001) {
-        float gloryRadius = 14.0;
-        float gloryWidth = 7.0;
+        float gloryRadius = 12.0;         // Slightly smaller, more intimate
+        float gloryWidth = fogbowSoftness; // NOW USED: Tied to the configurable softness
         
-        // Slight elliptical warp for uncanny feel
-        float warp = sin(dirN.x * 4.0 + dirN.y * 3.0 + time * 0.3) * 2.0 * uncannyFactor;
+        // Slight elliptical warp for uncanny feel (reduced amplitude for subtlety)
+        float warp = sin(dirN.x * 3.0 + dirN.y * 2.5 + time * 0.2) * 1.0 * uncannyFactor;
         
         float distFromCenter = abs(sunAngle - (gloryRadius + warp));
         float gloryBase = 1.0 - smoothstep(0.0, gloryWidth, distFromCenter);
         
-        // Eerie, shifting colors (pale violet, sickly green, ghostly white)
-        float3 gloryColour = float3(0.95, 0.95, 0.98); // base ghostly white
+        // Eerie, shifting colors - SUBTLER
+        float3 gloryColour = float3(0.96, 0.96, 0.97); // base ghostly white
         
-        // Inner prismatic/fractured fringe
+        // Inner prismatic/fractured fringe (reduced intensity)
         float fringe = 1.0 - smoothstep(0.0, gloryWidth * 0.5, distFromCenter);
-        gloryColour += float3(0.15, 0.05, 0.25) * fringe;       // pale violet inner
-        gloryColour += float3(0.05, 0.20, 0.10) * (1.0 - fringe); // sickly green outer
+        gloryColour += float3(0.08, 0.03, 0.12) * fringe;       // faint pale violet inner
+        gloryColour += float3(0.03, 0.10, 0.05) * (1.0 - fringe); // faint sickly green outer
         
-        // Subtle pulsing animation
-        gloryColour *= 1.0 + 0.15 * sin(time * 1.5 + distFromCenter * 2.0);
+        // Very subtle pulsing animation (reduced amplitude and speed)
+        gloryColour *= 1.0 + 0.06 * sin(time * 0.8 + distFromCenter * 1.5);
         
         float fogLuma = max(dot(max(fogcol, 0.0), LUMA), 0.05);
         float3 weatherFogHue = clamp(fogcol / fogLuma, 0.0, 2.0);
-        gloryColour = lerp(gloryColour, weatherFogHue, fogFactor * 0.4);
+        gloryColour = lerp(gloryColour, weatherFogHue, fogFactor * 0.3); // Reduced blend
         
         float fogbowSunMask = sunriseMask * highSunMask;
         if (rainbowTestMode) fogbowSunMask = 1.0;
