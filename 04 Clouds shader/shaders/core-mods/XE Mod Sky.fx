@@ -78,19 +78,19 @@ SkyVertOut CloudsVS(StatVertIn IN) {
 
 static const float disSample    = 0.017;  // self-shadow sample distance
 static const float dis1         = 2.8;    // warp noise tiling
-static const float dis3         = 0.018;  // warp strength
-static const float timeFactor   = 0.0028;
+static const float dis3         = 0.010;   // was 0.018
+static const float timeFactor   = 0.0010;  // was 0.0028
+static const float haloStrength = 0.4;     // was 0.9
 static const float sunAmbMult   = 2.0;
 static const float incolFactor  = 0.4;
-static const float haloStrength = 0.9;
 
 float4 CloudsPS(SkyVertOut IN, float2 vpos : VPOS) : COLOR0 {
     float3 eyeV = normalize(IN.skypos.xyz);
     float3 sunDir = normalize(sunPos);
 
     // Two layers drifting in different directions, so the shapes evolve
-    float2 nuv1 = IN.texcoords * 3 - time * timeFactor;
-    float2 nuv2 = IN.texcoords * 2 + float2(0.7, -0.4) * time * timeFactor;
+    float2 nuv1 = IN.texcoords * 2 - time * timeFactor;
+    float2 nuv2 = IN.texcoords + float2(0.7, -0.4) * time * timeFactor;
     float4 n1 = tex2D(sampBaseTex, nuv1);
     float4 n2 = tex2D(sampBaseTex, nuv2);
 
