@@ -3,7 +3,7 @@ local rainbows = {}
 local common = require("tew.Watch the Skies.components.common")
 local debugLog = common.debugLog
 
-local SHADER_NAME = "tew_rainbows"
+local RAINBOW_SHADER = "tew_rainbows" -- the only rainbow shader
 
 -- After precipitation stops: hold at full strength, then fade.
 -- Values are in in-game seconds.
@@ -11,6 +11,103 @@ local POST_RAIN_HOLD_GAME_SECONDS = 20 * 60
 local POST_RAIN_FADE_GAME_SECONDS = 40 * 60
 
 local UPDATE_INTERVAL = 1
+
+-- All bow type probabilities are configured here.
+-- Keep the total chance at 1.0 (100%).
+-- Adjust these values to change how often each type appears.
+local BOW_TYPES = {
+    {
+        kind = "regular",
+        chance = 0.65,
+        weird = 0.0,
+        broken = 0.0,
+        forked = 0.0,
+        intensity = 0.95,
+        saturation = 0.67,
+        brightness = 0.18,
+        secondary = 0.12,
+    },
+    {
+        kind = "weird",
+        chance = 0.22,
+        weird = 1.0,
+        broken = 0.0,
+        forked = 0.0,
+        intensity = 0.92,
+        saturation = 0.80,
+        brightness = 0.19,
+        secondary = 0.16,
+    },
+    {
+        kind = "broken",
+        chance = 0.06,
+        weird = 0.0,
+        broken = 1.0,
+        forked = 0.0,
+        intensity = 0.92,
+        saturation = 0.90,
+        brightness = 0.22,
+        secondary = 0.04,
+    },
+    {
+        kind = "forked",
+        chance = 0.07,
+        weird = 0.0,
+        broken = 0.0,
+        forked = 1.0,
+        intensity = 0.96,
+        saturation = 0.76,
+        brightness = 0.20,
+        secondary = 0.20,
+    },
+}
+
+-- Chance for a regular bow to use one of the six unusual palettes.
+local REGULAR_SPECIAL_PALETTE_CHANCE = 0.25
+
+-- Optional testing override. Leave nil for random bow types.
+-- Set to "regular", "weird", "broken" or "forked" to force a type.
+local FORCE_KIND = nil
+
+-- Palette colour stops, inner edge to outer edge.
+-- Indices 0..5 retain the original FORCE_PALETTE meanings.
+local PALETTES = {
+    [0] = {
+        { 0.75, 0.26, 1.00 }, { 0.31, 0.88, 1.00 }, { 0.65, 1.00, 0.24 },
+        { 1.00, 0.65, 0.13 }, { 1.00, 0.18, 0.06 }, { 1.00, 0.04, 0.03 },
+    }, -- alien natural
+    [1] = {
+        { 0.33, 0.20, 1.00 }, { 0.64, 0.19, 1.00 }, { 1.00, 0.21, 0.65 },
+        { 1.00, 0.39, 0.39 }, { 1.00, 0.62, 0.25 }, { 1.00, 0.89, 0.42 },
+    }, -- Azura's dusk
+    [2] = {
+        { 0.36, 0.40, 1.00 }, { 0.08, 0.69, 1.00 }, { 0.11, 1.00, 0.73 },
+        { 0.69, 1.00, 0.56 }, { 1.00, 0.72, 0.13 }, { 1.00, 0.36, 0.09 },
+    }, -- Dwemer
+    [3] = {
+        { 0.83, 0.06, 1.00 }, { 0.13, 0.20, 1.00 }, { 0.09, 1.00, 0.51 },
+        { 0.79, 1.00, 0.03 }, { 1.00, 0.53, 0.02 }, { 1.00, 0.15, 0.08 },
+    }, -- Bitter Coast
+    [4] = {
+        { 0.32, 0.26, 1.00 }, { 0.20, 0.62, 1.00 }, { 0.56, 1.00, 0.97 },
+        { 1.00, 1.00, 0.80 }, { 0.76, 0.47, 1.00 }, { 1.00, 0.23, 0.47 },
+    }, -- Ghostfence
+    [5] = {
+        { 1.00, 0.04, 0.03 }, { 1.00, 0.18, 0.06 }, { 1.00, 0.65, 0.13 },
+        { 0.65, 1.00, 0.24 }, { 0.31, 0.88, 1.00 }, { 0.75, 0.26, 1.00 },
+    }, -- inside out
+}
+
+local ORDINARY_PALETTE = {
+    { 0.43, 0.11, 1.00 }, { 0.20, 0.47, 1.00 }, { 0.46, 1.00, 0.23 },
+    { 1.00, 0.65, 0.03 }, { 1.00, 0.15, 0.02 }, { 1.00, 0.03, 0.01 },
+}
+
+local function getRandomPaletteIndex()
+    return math.random(0, 5)
+end
+
+
 
 local ASH_REGIONS = {
     ["Ashlands Region"] = 1.0,
@@ -42,7 +139,7 @@ local FOGGINESS_BY_WEATHER = {
 -- CONFIGURATION
 -- ============================================================
 local CONFIG = {
-    -- These override the values in the .fx file.
+    -- Baseline values; setBowStyle() overrides the four style values per shower.
 
     -- Uncanny / Atmospheric controls
     uncannyFactor = 0.75,
@@ -93,55 +190,19 @@ local CONFIG = {
     insideGlow = 0.025,
 }
 
--- All shader variables controlled or initialized by this service.
-local SHADER_VARIABLES = {
-    "rainDroplets",
-    "rainFogginess",
-    "rainWindSpeed",
-    "rainbowAshTint",
-    "uncannyFactor",
-    "rainbowIntensity",
-    "rainbowSaturation",
-    "rainbowBrightness",
-    "fogTintAmount",
-    "ashTintAmount",
-    "violetAngle",
-    "redAngle",
-    "angularSoftness",
-    "maxSunElevation",
-    "sunElevationFade",
-    "horizonCutoff",
-    "horizonSoftness",
-    "requireWetWeather",
-    "minSunVisibility",
-    "fullSunVisibility",
-    "rainbowSkyOnly",
-    "cloudContrast",
-    "hazeStart",
-    "hazeFull",
-    "hazeAmount",
-    "breakupEnabled",
-    "breakupAmount",
-    "breakupScale",
-    "breakupSpeed",
-    "secondaryEnabled",
-    "secondaryStrength",
-    "secondaryRedAngle",
-    "secondaryVioletAngle",
-    "darkBandEnabled",
-    "darkBandStrength",
-    "insideGlow",
-}
-
-local shader
+local shaders = {}
+local variableTypes = {}
+local initCount = 0
 local weatherController
 local updateTimer
 
 local lastWetDroplets = 0.0
-local lastWetWindSpeed = 0.0
 local lastWetTimestamp = nil
 
 local lastRegionId = nil
+
+local wasWet = false
+local bow = { seed = 0.37, weird = 0.0, broken = 0.0, forked = 0.0, palette = -1, kind = "regular" }
 
 local lastWritten = {}
 
@@ -157,39 +218,90 @@ local function getGameTimeSeconds()
     return tes3.getSimulationTimestamp(true) * 3600
 end
 
-local function getShader()
+local function getShader(shaderName)
     if not mge or not mge.shaders then
         return nil
     end
 
-    if not shader then
-        shader = mge.shaders.find({ name = SHADER_NAME }) or mge.shaders.load({ name = SHADER_NAME })
+    if not shaders[shaderName] then
+        shaders[shaderName] = mge.shaders.find({ name = shaderName })
+            or mge.shaders.load({ name = shaderName })
     end
 
-    if shader then
-        shader.enabled = true
+    return shaders[shaderName]
+end
+
+local function setEnabled(shaderName, enabled)
+    local shader = getShader(shaderName)
+    if shader and shader.enabled ~= enabled then
+        shader.enabled = enabled
+        debugLog(string.format("Rainbows: %s %s.", shaderName, enabled and "ON" or "OFF"))
+    end
+end
+
+-- MWSE builds a new table every time `variables` is read, so read it once.
+local function getVariableTypes(shaderName)
+    if not variableTypes[shaderName] then
+        local shader = getShader(shaderName)
+        variableTypes[shaderName] = shader and shader.variables
+    end
+    return variableTypes[shaderName]
+end
+
+-- Writes to whichever of the two shaders has this variable.
+local function writeVariable(shaderName, name, value)
+    local types = getVariableTypes(shaderName)
+    local varType = types and types[name]
+    if varType ~= "f" and varType ~= "b" and varType ~= "3" then return end
+
+    if varType == "3" then
+        getShader(shaderName)[name] = value
+        return
     end
 
-    return shader
+    local written = lastWritten[shaderName]
+    if not written then
+        written = {}
+        lastWritten[shaderName] = written
+    end
+
+    if written[name] ~= value then
+        getShader(shaderName)[name] = value
+        written[name] = value
+    end
 end
 
 local function setShaderVariable(name, value)
-    local currentShader = getShader()
-    if not currentShader or not currentShader.variables then
-        return false
+    writeVariable(RAINBOW_SHADER, name, value)
+end
+
+local function setPaletteUniforms()
+    local palette = bow.palette == -1 and ORDINARY_PALETTE or PALETTES[bow.palette]
+    if not palette then return end
+
+    for i = 1, 6 do
+        local c = palette[i]
+        setShaderVariable("palette" .. (i - 1), tes3vector3.new(c[1], c[2], c[3]))
+    end
+end
+
+-- All bow types use the same shader. Lua changes only its exposed parameters.
+local function setBowStyle()
+    local style
+
+    for _, definition in ipairs(BOW_TYPES) do
+        if definition.kind == bow.kind then
+            style = definition
+            break
+        end
     end
 
-    local varType = currentShader.variables[name]
-    if varType ~= "f" and varType ~= "b" then
-        return false
-    end
+    style = style or BOW_TYPES[1]
 
-    if lastWritten[name] ~= value then
-        currentShader[name] = value
-        lastWritten[name] = value
-    end
-
-    return true
+    setShaderVariable("rainbowIntensity", style.intensity)
+    setShaderVariable("rainbowSaturation", style.saturation)
+    setShaderVariable("rainbowBrightness", style.brightness)
+    setShaderVariable("secondaryStrength", style.secondary)
 end
 
 -- ============================================================
@@ -211,6 +323,65 @@ local function getWetStrength(weather)
     return MINIMUM_WET_STRENGTH + normalized * (1.0 - MINIMUM_WET_STRENGTH)
 end
 
+local function rollBow()
+    local selected
+
+    if FORCE_KIND then
+        for _, definition in ipairs(BOW_TYPES) do
+            if definition.kind == FORCE_KIND then
+                selected = definition
+                break
+            end
+        end
+
+        if not selected then
+            debugLog("Rainbows: invalid FORCE_KIND; using random selection.")
+        end
+    end
+
+    if not selected then
+        local roll = math.random()
+        local cumulative = 0.0
+
+        for _, definition in ipairs(BOW_TYPES) do
+            cumulative = cumulative + definition.chance
+
+            if roll <= cumulative then
+                selected = definition
+                break
+            end
+        end
+    end
+
+    -- Fallback protects against rounding errors or probabilities
+    -- whose total is slightly below 1.0.
+    selected = selected or BOW_TYPES[1]
+
+    bow.seed = math.random()
+    bow.kind = selected.kind
+    bow.weird = selected.weird
+    bow.broken = selected.broken
+    bow.forked = selected.forked
+
+    -- Special palettes are always available to unusual bows.
+    -- Regular bows have a configurable chance of getting one too.
+    local useSpecialPalette = bow.kind ~= "regular"
+        or math.random() < REGULAR_SPECIAL_PALETTE_CHANCE
+
+    if useSpecialPalette then
+        bow.palette = getRandomPaletteIndex()
+    else
+        bow.palette = -1
+    end
+
+    debugLog(string.format(
+        "Rainbows: next bow is %s, seed %.3f, palette %s.",
+        bow.kind,
+        bow.seed,
+        bow.palette == -1 and "ordinary" or tostring(bow.palette)
+    ))
+end
+
 local function getRegionId()
     local cell = tes3.player.cell
     local region = cell and cell.region
@@ -226,7 +397,6 @@ end
 
 local function resetFade()
     lastWetDroplets = 0.0
-    lastWetWindSpeed = 0.0
     lastWetTimestamp = nil
 end
 
@@ -247,24 +417,35 @@ end
 
 function rainbows.init()
     weatherController = tes3.worldController.weatherController
-    shader = nil
+    shaders = {}
+    variableTypes = {}
     lastWritten = {}
     lastRegionId = nil
+
+    initCount = initCount + 1
+    debugLog(string.format("Rainbows: init number %d.", initCount))
 
     resetFade()
     cancelTimer()
 
-    if not getShader() then
-        debugLog("Rainbows: unable to find or load MGE XE shader.")
+    wasWet = false
+    rollBow()
+
+    if not getShader(RAINBOW_SHADER) then
+        debugLog("Rainbows: unable to find or load an MGE XE shader.")
         return
     end
 
-    debugLog("Rainbows: shader loaded and enabled.")
+    setEnabled(RAINBOW_SHADER, false)
+    debugLog("Rainbows: shaders loaded.")
 
     -- Apply static configuration values to the shader
     for key, value in pairs(CONFIG) do
         setShaderVariable(key, value)
     end
+
+    setPaletteUniforms()
+    setBowStyle()
 
     updateTimer = timer.start({
         type = timer.simulate,
@@ -295,15 +476,19 @@ function rainbows.update()
     local wetStrength = getWetStrength(weather)
 
     local rainDroplets = 0.0
-    local rainWindSpeed = 0.0
+
+    if wetStrength > 0.0 and not wasWet then
+        rollBow()
+        setPaletteUniforms()
+        setBowStyle()
+    end
+    wasWet = wetStrength > 0.0
 
     if wetStrength > 0.0 then
         lastWetDroplets = wetStrength
-        lastWetWindSpeed = math.abs(weather.windSpeed or 0.0)
         lastWetTimestamp = currentGameTime
 
         rainDroplets = lastWetDroplets
-        rainWindSpeed = lastWetWindSpeed
     elseif lastWetTimestamp then
         local elapsed = math.max(currentGameTime - lastWetTimestamp, 0.0)
         local fade = 1.0 - clamp(
@@ -313,7 +498,6 @@ function rainbows.update()
 
         if fade > 0.0 then
             rainDroplets = lastWetDroplets * fade
-            rainWindSpeed = lastWetWindSpeed * fade
         else
             resetFade()
         end
@@ -321,9 +505,17 @@ function rainbows.update()
 
     local regionId = getRegionId()
 
+    setShaderVariable("bowSeed", bow.seed)
+    setShaderVariable("bowBroken", bow.broken)
+    setShaderVariable("bowForked", bow.forked)
+    setShaderVariable("bowWeird", bow.weird)
+
+    -- The single shader handles every bow style; Lua supplies the style flags.
+    local active = rainDroplets > 0.01
+    setEnabled(RAINBOW_SHADER, active)
+
     setShaderVariable("rainDroplets", clamp(rainDroplets, 0.0, 1.0))
     setShaderVariable("rainFogginess", FOGGINESS_BY_WEATHER[weather.index] or 0.0)
-    setShaderVariable("rainWindSpeed", rainWindSpeed)
     setShaderVariable("rainbowAshTint", regionId and ASH_REGIONS[regionId] or 0.0)
 end
 
@@ -334,23 +526,11 @@ end
 function rainbows.stop()
     cancelTimer()
 
-    if shader then
-        local variables = shader.variables
-        if variables then
-            for _, name in ipairs(SHADER_VARIABLES) do
-                local varType = variables[name]
-                if varType == "f" then
-                    shader[name] = 0.0
-                elseif varType == "b" then
-                    shader[name] = false
-                end
-            end
-        end
-        shader.enabled = false
-    end
+    setEnabled(RAINBOW_SHADER, false)
 
     resetFade()
-    shader = nil
+    shaders = {}
+    variableTypes = {}
     weatherController = nil
     lastWritten = {}
 
