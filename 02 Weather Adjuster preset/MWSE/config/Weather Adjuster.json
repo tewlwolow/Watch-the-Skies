@@ -666,7 +666,7 @@
         "skyNightColor": [
           0.08208869397640181,
           0.05811038613319403,
-          9.638767354586608e-18
+          9.638767354586608E-18
         ],
         "skySunriseColor": [
           0.33098315105228415,
@@ -820,7 +820,7 @@
         "fogNightColor": [
           0.0856900513172148,
           0.06040423363447205,
-          2.793675990002556e-17
+          2.793675990002556E-17
         ],
         "fogSunriseColor": [
           0.4189534879564408,
@@ -3756,7 +3756,7 @@
           0.30588236451149,
           0.30588236451149
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\blight\\tew_iv_blight_6.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.3098039329052,
           0.21176472306252,
@@ -3844,7 +3844,7 @@
           0.44705885648727,
           0.3098039329052
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\clear\\tew_iv_clear_12.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.53725492954254,
           0.54901963472366,
@@ -3932,7 +3932,7 @@
           0.44705885648727,
           0.53333336114883
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\blizzard\\tew_iv_blizz_1.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.3647058904171,
           0.37647062540054,
@@ -4036,7 +4036,7 @@
           0.47450983524323,
           0.55294120311737
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\snow\\tew_iv_snow_5.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.3647058904171,
           0.37647062540054,
@@ -4124,7 +4124,7 @@
           0.34901961684227,
           0
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\cloudy\\tew_iv_cloudy_05.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.53725492954254,
           0.5686274766922,
@@ -4212,7 +4212,7 @@
           0.61568629741669,
           0.74117648601532
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\foggy\\tew_iv_foggy_06.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.36078432202339,
           0.42745101451874,
@@ -4300,7 +4300,7 @@
           0.40392160415649,
           0.61568629741669
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\overcast\\tew_iv_overcast_01.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.3647058904171,
           0.37647062540054,
@@ -4388,7 +4388,7 @@
           0.25076559185982,
           0.47497630119324
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\rain\\light\\tew_iv_rain_light_03.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.41176474094391,
           0.43137258291245,
@@ -4476,7 +4476,7 @@
           0.39607846736908,
           0.4588235616684
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\thunder\\tew_iv_thunder_01.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.35294118523598,
           0.35294118523598,
@@ -4564,7 +4564,7 @@
           0.33725491166115,
           0.22352942824364
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\ash\\tew_iv_ash_7.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.29411765933037,
           0.19215688109398,
@@ -6450,7 +6450,7 @@
           0.043665509670973,
           0.032024092972279
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\blight\\tew_iv_blight_3.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.16458623111248,
           0.079259067773819,
@@ -6538,7 +6538,7 @@
           0.56410509347916,
           0.50100249052048
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\clear\\tew_iv_clear_13.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.10656594485044,
           0.10886959731579,
@@ -6626,7 +6626,7 @@
           0.073857627809048,
           0.10548281669617
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\blizzard\\tew_iv_blizz_3.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.072614073753357,
           0.083425313234329,
@@ -6730,7 +6730,7 @@
           0.15784262120724,
           0.15666733682156
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\snow\\tew_iv_snow_4.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.077654764056206,
           0.10763898491859,
@@ -6818,7 +6818,7 @@
           0.50022667646408,
           0.48196524381638
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\cloudy\\tew_iv_cloudy_09.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.1104543954134,
           0.14008554816246,
@@ -6906,7 +6906,7 @@
           0.074981927871704,
           0.081856921315193
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\foggy\\tew_iv_foggy_06.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.099685437977314,
           0.10639980435371,
@@ -6994,7 +6994,7 @@
           0.10143634676933,
           0.078482575714588
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\overcast\\tew_iv_overcast_03.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.10939675569534,
           0.12045583128929,
@@ -7082,7 +7082,7 @@
           0.31681889295578,
           0.30671349167824
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\rain\\heavy\\tew_iv_rain_heavy_02.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.086933985352516,
           0.098582111299038,
@@ -7170,7 +7170,7 @@
           0.054657198488712,
           0.082961961627007
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\thunder\\tew_iv_thunder_01.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.10089607536793,
           0.10577162355185,
@@ -7258,7 +7258,7 @@
           0.084954679012299,
           0.078015640377998
         ],
-        "cloudTexture": "Data Files\\Textures\\tew\\Watch the Skies\\ash\\tew_iv_ash_6.dds",
+        "cloudTexture": "",
         "ambientDayColor": [
           0.10333362966776,
           0.066891215741634,
