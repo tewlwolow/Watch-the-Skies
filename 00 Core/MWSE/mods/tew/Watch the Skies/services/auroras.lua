@@ -1,6 +1,7 @@
 local auroras = {}
 
 local common = require("tew.Watch the Skies.components.common")
+local config = require("tew.Watch the Skies.config")
 local debugLog = common.debugLog
 
 local SHADER_NAME = "tew_auroras"
@@ -239,7 +240,8 @@ local function updateTargets()
     -- The same roll is checked wherever you are, so travelling north
     -- can reveal an aurora and travelling south can lose it.
     local chance = lerp(CHANCE_SOUTH, CHANCE_NORTH, lat ^ 2.2)
-    local active = FORCE_AURORA or night.roll < chance
+    local frequency = (config.auroraFrequency or 100) / 100
+    local active = FORCE_AURORA or night.roll < chance * frequency
 
     weatherController = weatherController or tes3.worldController.weatherController
     local weather = weatherController and weatherController.currentWeather
@@ -250,6 +252,7 @@ local function updateTargets()
     target.auroraVisibility = active
         and getWeatherOpacity(weather) * getNightFactor() or 0.0
     target.auroraIntensity = lerp(0.75, 1.15, north) * night.power
+        * (config.auroraStrength or 100) / 100
     target.auroraAmount = north
     -- Elevation of the curtains: low on the horizon in the south.
     target.auroraBottom = lerp(2.0, 21.0, north)
@@ -259,7 +262,8 @@ local function updateTargets()
     target.auroraWeirdness = lerp(0.25, 1.35, north) * (night.storm and 1.3 or 1.0)
     target.activity = lerp(CALM_SPEED_SOUTH, CALM_SPEED_NORTH, north)
     -- Outbursts only happen from the middle latitudes up.
-    target.surge = clamp((north - 0.3) / 0.5, 0.0, 1.0)
+    target.surge = config.auroraOutbursts ~= false
+        and clamp((north - 0.3) / 0.5, 0.0, 1.0) or 0.0
     target.storm = night.storm and 1.0 or 0.0
 end
 

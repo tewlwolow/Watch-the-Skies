@@ -14,5 +14,11 @@ return mwse.loadConfig("Watch the Skies", {
     variableFog = true,
     variableRain = true,
     rainbows = true,
+    rainbowDuration = 1,
+    rainbowStrength = 100,
+    rainbowUnusualChance = 35,
     auroras = true,
+    auroraFrequency = 100,
+    auroraStrength = 100,
+    auroraOutbursts = true,
 })

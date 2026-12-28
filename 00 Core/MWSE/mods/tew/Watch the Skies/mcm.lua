@@ -144,12 +144,46 @@ mainPage:createYesNoButton {
     description = "Enables rainbows. Rain and thunderstorm particle amounts determine rainbow strength. Residual wetness fades after rainfall.",
     variable = registerVariable("rainbows"),
 }
-
+mainPage:createSlider {
+    label = "Rainbow duration after rain (game hours)",
+    description = "How long a rainbow lingers once the rain stops, including the fade out. Set to 0 to remove it as soon as the rain ends. Default: 1.",
+    min = 0, max = 6, step = 1, jump = 1,
+    variable = registerVariable("rainbowDuration"),
+}
+mainPage:createSlider {
+    label = "Rainbow brightness (%)",
+    description = "Makes rainbows fainter or stronger. Default: 100.",
+    min = 50, max = 150, step = 5, jump = 10,
+    variable = registerVariable("rainbowStrength"),
+}
+mainPage:createSlider {
+    label = "Unusual rainbows (%)",
+    description = "Chance of a weird, broken or forked rainbow. Also affects how often regular rainbows get unusual colours. Set to 0 for ordinary rainbows only. Applies from the next rain. Default: 35.",
+    min = 0, max = 100, step = 5, jump = 10,
+    variable = registerVariable("rainbowUnusualChance"),
+}
 
 mainPage:createYesNoButton {
     label = "Enable auroras?",
     description = "Enables auroras during non-overcast weather at night.",
     variable = registerVariable("auroras"),
+}
+mainPage:createSlider {
+    label = "Aurora frequency (%)",
+    description = "How often auroras appear. 200 roughly doubles the chance, 0 turns them off. They remain more common in the north. Default: 100.",
+    min = 0, max = 200, step = 10, jump = 20,
+    variable = registerVariable("auroraFrequency"),
+}
+mainPage:createSlider {
+    label = "Aurora brightness (%)",
+    description = "Makes auroras fainter or stronger. Default: 100.",
+    min = 50, max = 150, step = 5, jump = 10,
+    variable = registerVariable("auroraStrength"),
+}
+mainPage:createYesNoButton {
+    label = "Enable aurora outbursts?",
+    description = "Occasional surges of faster, brighter movement in northern auroras.",
+    variable = registerVariable("auroraOutbursts"),
 }
 
 

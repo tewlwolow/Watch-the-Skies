@@ -1,14 +1,15 @@
 local rainbows = {}
 
 local common = require("tew.Watch the Skies.components.common")
+local config = require("tew.Watch the Skies.config")
 local debugLog = common.debugLog
 
 local RAINBOW_SHADER = "tew_rainbows" -- the only rainbow shader
 
 -- After precipitation stops: hold at full strength, then fade.
--- Values are in in-game seconds.
-local POST_RAIN_HOLD_GAME_SECONDS = 20 * 60
-local POST_RAIN_FADE_GAME_SECONDS = 40 * 60
+-- The total duration (in-game hours) is set in the MCM.
+-- This is the share of it spent at full strength; the rest is the fade.
+local POST_RAIN_HOLD_SHARE = 1 / 3
 
 local UPDATE_INTERVAL = 1
 
@@ -214,8 +215,8 @@ local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
 end
 
-local function getGameTimeSeconds()
-    return tes3.getSimulationTimestamp(true) * 3600
+local function getGameTimeHours()
+    return tes3.getSimulationTimestamp(true)
 end
 
 local function getShader(shaderName)
@@ -298,7 +299,8 @@ local function setBowStyle()
 
     style = style or BOW_TYPES[1]
 
-    setShaderVariable("rainbowIntensity", style.intensity)
+    local brightness = (config.rainbowStrength or 100) / 100
+    setShaderVariable("rainbowIntensity", style.intensity * brightness)
     setShaderVariable("rainbowSaturation", style.saturation)
     setShaderVariable("rainbowBrightness", style.brightness)
     setShaderVariable("secondaryStrength", style.secondary)
@@ -325,6 +327,10 @@ end
 
 local function rollBow()
     local selected
+    local unusualChance = (config.rainbowUnusualChance or 35) / 100
+    -- Unusual colours on regular bows follow the same setting.
+    local paletteChance = REGULAR_SPECIAL_PALETTE_CHANCE
+        * unusualChance / (1.0 - BOW_TYPES[1].chance)
 
     if FORCE_KIND then
         for _, definition in ipairs(BOW_TYPES) do
@@ -340,15 +346,17 @@ local function rollBow()
     end
 
     if not selected then
-        local roll = math.random()
-        local cumulative = 0.0
+        -- The MCM sets how often a bow is unusual. The unusual types keep
+        -- their proportions to each other, as given in BOW_TYPES.
+        if math.random() < unusualChance then
+            local regularChance = BOW_TYPES[1].chance
+            local roll = math.random() * (1.0 - regularChance)
+            local cumulative = 0.0
 
-        for _, definition in ipairs(BOW_TYPES) do
-            cumulative = cumulative + definition.chance
-
-            if roll <= cumulative then
-                selected = definition
-                break
+            for i = 2, #BOW_TYPES do
+                selected = BOW_TYPES[i]
+                cumulative = cumulative + selected.chance
+                if roll <= cumulative then break end
             end
         end
     end
@@ -366,7 +374,7 @@ local function rollBow()
     -- Special palettes are always available to unusual bows.
     -- Regular bows have a configurable chance of getting one too.
     local useSpecialPalette = bow.kind ~= "regular"
-        or math.random() < REGULAR_SPECIAL_PALETTE_CHANCE
+        or math.random() < paletteChance
 
     if useSpecialPalette then
         bow.palette = getRandomPaletteIndex()
@@ -472,7 +480,7 @@ function rainbows.update()
     local weather = weatherController.currentWeather
     if not weather then return end
 
-    local currentGameTime = getGameTimeSeconds()
+    local currentGameTime = getGameTimeHours()
     local wetStrength = getWetStrength(weather)
 
     local rainDroplets = 0.0
@@ -491,10 +499,13 @@ function rainbows.update()
         rainDroplets = lastWetDroplets
     elseif lastWetTimestamp then
         local elapsed = math.max(currentGameTime - lastWetTimestamp, 0.0)
-        local fade = 1.0 - clamp(
-            (elapsed - POST_RAIN_HOLD_GAME_SECONDS) / POST_RAIN_FADE_GAME_SECONDS,
-            0.0, 1.0
-        )
+        local duration = config.rainbowDuration or 1
+        local hold = duration * POST_RAIN_HOLD_SHARE
+        local fade = 0.0
+
+        if duration > 0 then
+            fade = 1.0 - clamp((elapsed - hold) / (duration - hold), 0.0, 1.0)
+        end
 
         if fade > 0.0 then
             rainDroplets = lastWetDroplets * fade
@@ -504,6 +515,9 @@ function rainbows.update()
     end
 
     local regionId = getRegionId()
+
+    -- Reapplied so that MCM changes show without a new shower.
+    setBowStyle()
 
     setShaderVariable("bowSeed", bow.seed)
     setShaderVariable("bowBroken", bow.broken)
