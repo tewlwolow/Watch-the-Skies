@@ -1,4 +1,3 @@
-
 // XE Mod Sky.fx
 // MGE XE 0.16.0
 // Sky and cloud rendering. Can be used as a core mod.
@@ -76,58 +75,90 @@ SkyVertOut CloudsVS(StatVertIn IN) {
 // Pixel cloud shader
 // Clouds rendering from XE Mod Sky by Dexter (vtastek) ported to MGE XE >= 0.16.0 and edited by tewlwolow
 
-static const float disSample    = 0.017;  // self-shadow sample distance
-static const float dis1         = 2.8;    // warp noise tiling
-static const float dis3         = 0.010;   // was 0.018
-static const float timeFactor   = 0.0010;  // was 0.0028
-static const float haloStrength = 0.4;     // was 0.9
-static const float sunAmbMult   = 2.0;
+static const float dis3         = 0.014;   // displacement strength
+static const float timeFactor   = 0.00092;  // movement speed
+static const float2 windDir     = float2(0, 1);  // the one direction the swirl moves in
+static const float breathe      = 0.25;    // soft expand / contract: 0 = off
+static const float haloStrength = 0.4;
 static const float incolFactor  = 0.4;
+
+static const float volume       = 0.58;    // strength of the shaded bases: 0 = flat
+static const float shadeReach   = 0.010;   // how far toward the sun thickness is read
+static const float detailAmount = 0.6;     // fine structure: 0 = off
+static const float detailScale  = 5.0;     // size of fine structure: higher = finer
+
+// Direction toward the sun in texture space, whatever way the dome is mapped
+float2 sunDirUV(float3 sunDir, float3 eyeV, float2 texc) {
+    float3 ex = ddx(eyeV), ey = ddy(eyeV);
+    float2 tx = ddx(texc), ty = ddy(texc);
+    float3 t = sunDir - eyeV * dot(eyeV, sunDir);
+
+    float xx = dot(ex, ex), xy = dot(ex, ey), yy = dot(ey, ey);
+    float xt = dot(ex, t),  yt = dot(ey, t);
+    float2 d = (yy * xt - xy * yt) * tx + (xx * yt - xy * xt) * ty;
+    return d / max(length(d), 1e-20);
+}
 
 float4 CloudsPS(SkyVertOut IN, float2 vpos : VPOS) : COLOR0 {
     float3 eyeV = normalize(IN.skypos.xyz);
     float3 sunDir = normalize(sunPos);
 
-    // Two layers drifting in different directions, so the shapes evolve
-    float2 nuv1 = IN.texcoords * 2 - time * timeFactor;
-    float2 nuv2 = IN.texcoords + float2(0.7, -0.4) * time * timeFactor;
-    float4 n1 = tex2D(sampBaseTex, nuv1);
-    float4 n2 = tex2D(sampBaseTex, nuv2);
+    // Two noise layers drifting the same way at different speeds
+    float2 drift = windDir * time * timeFactor;
+    float4 n1 = tex2Dbias(sampBaseTex, float4(IN.texcoords * 2 - drift, 0, 4));
+    float4 n2 = tex2Dbias(sampBaseTex, float4(IN.texcoords - drift * 0.5 + 0.37, 0, 4));
 
-    // One shared offset for U and V, at about the original strength
+    // Displacement along the wind only
     float swirl = (n1.r * n1.a + n2.r * n2.a) * 0.25;
-    float2 uv = IN.texcoords - dis3 * swirl;
+    float2 uv = IN.texcoords - windDir * dis3 * swirl;
 
     float4 ca = tex2D(sampBaseTex, uv);
 
-    // Self-shadowing: look toward the sun
-    float2 toSun = normalize(sunDir.xy - eyeV.xy + 0.00001);
-    float3 density = 0;
-    for (int i = 1; i <= 4; i++) {
-        float2 offset = disSample * (1 + i / 4.0) * toSun;
-        density += tex2D(sampBaseTex, uv + offset).rgb;
-    }
-    float3 light = saturate(1 - density / 4);
+    // Soft edges that slowly expand and contract
+    float4 soft = tex2Dbias(sampBaseTex, float4(uv, 0, 4.5));
+    float grow = clamp((n1.a - n2.a) * 2, -1, 1) * breathe;
+    ca.rgb = lerp(soft.rgb, ca.rgb, saturate(ca.a * 4));
+    float bigger = max(ca.a, saturate(soft.a * 1.6));
+    float smaller = ca.a * smoothstep(0.0, 0.8, soft.a);
+    ca.a = lerp(ca.a, grow > 0 ? bigger : smaller, abs(grow));
 
-    float3 lit = lerp(saturate(sunAmb * sunAmbMult), sunCol, light);
+    // Fine detail: a smaller copy of the texture, centred on its average
+    float fine = tex2D(sampBaseTex, uv * detailScale - drift * 2).a
+               - tex2Dlod(sampBaseTex, float4(0.5, 0.5, 0, 12)).a;
+    fine *= detailAmount;
+    ca.a = saturate(ca.a * (1 + fine * (1 - ca.a) * 2));  // ragged, wispy edges
 
-    // More fog blending at the horizon, more contrast overhead
+    // Thickness here and toward the sun, very blurred so it never draws an edge
+    float2 toSun = sunDirUV(sunDir, eyeV, IN.texcoords);
+    float sunward = tex2Dbias(sampBaseTex, float4(uv + toSun * shadeReach, 0, 5)).a;
+    float thick = 0.5 * smoothstep(0.0, 0.9, soft.a) + 0.5 * smoothstep(0.0, 0.9, sunward);
+    thick = saturate(thick + fine * 0.35) * smoothstep(0.05, 0.7, ca.a);
+
+    // Lit cloud colour
+    float3 sky = fogColourSky(eyeV).rgb;
     float fogAmount = lerp(0.95, 0.7, saturate(eyeV.z * 3));
-    lit = lerp(lit, fogColourSky(eyeV).rgb, fogAmount) * ca.rgb;
-
+    float3 lit = lerp(sunCol.rgb, sky, fogAmount) * ca.rgb;
     float sunLum = dot(sunCol.rgb, float3(0.299, 0.587, 0.114));
     float3 rgb = lerp(ca.rgb, lit, saturate(sunLum * incolFactor));
 
+    // Low sun warms the side facing it, using the sun's own colour
     float lowSun = saturate(1 - abs(sunDir.z) * 3);
     float facing = pow(saturate(dot(eyeV, sunDir) * 0.5 + 0.5), 4);
-    rgb *= lerp(1, float3(1.15, 0.95, 0.8), lowSun * facing);
+    float3 sunHue = sunCol.rgb / max(max(sunCol.r, max(sunCol.g, sunCol.b)), 0.001);
+    rgb *= lerp(1, sunHue * 1.15, lowSun * facing * 0.5);
 
     // Sun-coloured halo, faded out as the sun sets
     float halo = pow(max(0, dot(eyeV, sunDir)), 52);
     halo *= saturate(sunDir.z * 4 + 0.4);
     float3 tint = IN.color.rgb + sunCol.rgb * halo * haloStrength * ca.a * (1.5 - ca.a);
+    float3 col = tint * rgb;
 
-    float4 c = float4(tint * rgb, IN.color.a * ca.a);
+    // Thick parts take on the sky's colour and darken, as cloud bases do
+    float sunSide = 1 - 0.5 * smoothstep(0.8, 0.99, dot(eyeV, sunDir));
+    float3 base = lerp(col, sky, 0.6) * 0.75;
+    col = lerp(col, base, volume * thick * sunSide * saturate(sunLum * 2));
+
+    float4 c = float4(col, IN.color.a * ca.a);
     c.rgb += ditherSky[vpos.x % 4][vpos.y % 4];
     c.a *= lerp(0.6, 1.0, smoothstep(0.0, 0.2, eyeV.z));
     return c;
