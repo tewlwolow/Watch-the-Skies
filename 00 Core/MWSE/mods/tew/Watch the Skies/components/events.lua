@@ -143,6 +143,8 @@ events.services.dynamicWeatherChanges = {
 		debugLog("Initialising dynamicWeatherChanges service...")
 		local svc = require("tew.Watch the Skies.services.dynamicWeatherChanges")
 		svc.init()
+		-- Enabled mid-game: `loaded` has already fired
+		if tes3.player then svc.startTimer() end
 		registerEvents(events.services.dynamicWeatherChanges, {
 			{ event = tes3.event.loaded, func = svc.startTimer },
 		})
@@ -152,6 +154,7 @@ events.services.dynamicWeatherChanges = {
 		debugLog("Stopping dynamicWeatherChanges service...")
 		local svc = require("tew.Watch the Skies.services.dynamicWeatherChanges")
 		unregisterEvents(events.services.dynamicWeatherChanges)
+		svc.stopTimer()
 		svc.restoreDefaults()
 		debugLog("dynamicWeatherChanges service stopped.")
 	end,
@@ -187,12 +190,15 @@ events.services.seasonalWeather = {
 			{ event = tes3.event.loaded, func = svc.startTimer },
 		})
 		svc.init()
+		-- Enabled mid-game: `loaded` has already fired
+		if tes3.player then svc.startTimer() end
 		debugLog("seasonalWeather service initialized.")
 	end,
 	stop = function()
 		debugLog("Stopping seasonalWeather service...")
 		local svc = require("tew.Watch the Skies.services.seasonalWeather")
 		unregisterEvents(events.services.seasonalWeather)
+		svc.stopTimer()
 		svc.restoreDefaults()
 		debugLog("seasonalWeather service stopped.")
 	end,
@@ -207,12 +213,15 @@ events.services.seasonalDaytime = {
 			{ event = tes3.event.loaded, func = svc.startTimer },
 		})
 		svc.init()
+		-- Enabled mid-game: `loaded` has already fired
+		if tes3.player then svc.startTimer() end
 		debugLog("seasonalDaytime service initialized.")
 	end,
 	stop = function()
 		debugLog("Stopping seasonalDaytime service...")
 		local svc = require("tew.Watch the Skies.services.seasonalDaytime")
 		unregisterEvents(events.services.seasonalDaytime)
+		svc.stopTimer()
 		svc.restoreDefaults()
 		debugLog("seasonalDaytime service stopped.")
 	end,
@@ -230,12 +239,13 @@ events.services.interiorTransitions = {
 			{ event = tes3.event.weatherTransitionFinished, func = svc.stopSounds,    opts = { priority = -350 } },
 			{ event = tes3.event.weatherChangedImmediate,   func = svc.stopSounds,    opts = { priority = -350 } },
 		})
-		svc.onCellChanged()
+		if tes3.player then svc.onCellChanged({ cell = tes3.player.cell }) end
 		debugLog("interiorTransitions service initialized.")
 	end,
 	stop = function()
 		debugLog("Stopping interiorTransitions service...")
 		unregisterEvents(events.services.interiorTransitions)
+		require("tew.Watch the Skies.services.interiorTransitions").stop()
 		debugLog("interiorTransitions service stopped.")
 	end,
 }

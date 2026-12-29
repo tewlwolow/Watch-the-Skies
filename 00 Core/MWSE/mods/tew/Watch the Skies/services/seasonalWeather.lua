@@ -4,6 +4,7 @@ local seasonalWeather = {}
 
 local common = require("tew.Watch the Skies.components.common")
 local debugLog = common.debugLog
+local randomiseTimer
 local seasonalChances = require("tew.Watch the Skies.components.seasonalChances")
 local monthLast, regionLast
 
@@ -146,6 +147,9 @@ function seasonalWeather.calculate()
 	debugLog("Selected blight chance: " .. questStage)
 
 	-- Iterate over all current regions and amend values if we get a match against our table --
+	local mournGlobal = tes3.findGlobal("MournWeather")
+	local mournWeather = mournGlobal and mournGlobal.value or 0
+
 	for region in tes3.iterate(tes3.dataHandler.nonDynamicData.regions) do
 		-- Special handling for Red Mountain - use either full Blight or normal regional weather after MQ --
 		if region.id == "Red Mountain Region" then
@@ -178,15 +182,8 @@ function seasonalWeather.calculate()
 				mwscript.disable { reference = "blight cloud" }
 			end
 			-- Special handling of Mournhold weather machine --
-		elseif region.id == "Mournhold Region"
-			and tes3.findGlobal("MournWeather").value == 1
-			or tes3.findGlobal("MournWeather").value == 2
-			or tes3.findGlobal("MournWeather").value == 3
-			or tes3.findGlobal("MournWeather").value == 4
-			or tes3.findGlobal("MournWeather").value == 5
-			or tes3.findGlobal("MournWeather").value == 6
-			or tes3.findGlobal("MournWeather").value == 7 then
-			debugLog("Weather machine running: " .. tes3.findGlobal("MournWeather").value)
+		elseif region.id == "Mournhold Region" and mournWeather >= 1 and mournWeather <= 7 then
+			debugLog("Weather machine running: " .. mournWeather)
 			region.weatherChanceClear = 0
 			region.weatherChanceCloudy = 0
 			region.weatherChanceFoggy = 0
@@ -197,32 +194,35 @@ function seasonalWeather.calculate()
 			region.weatherChanceBlight = 0
 			region.weatherChanceSnow = 0
 			region.weatherChanceBlizzard = 0
-			if tes3.findGlobal("MournWeather").value == 1 then
+			if mournWeather == 1 then
 				region.weatherChanceClear = 100
-			elseif tes3.findGlobal("MournWeather").value == 2 then
+			elseif mournWeather == 2 then
 				region.weatherChanceCloudy = 100
-			elseif tes3.findGlobal("MournWeather").value == 3 then
+			elseif mournWeather == 3 then
 				region.weatherChanceFoggy = 100
-			elseif tes3.findGlobal("MournWeather").value == 4 then
+			elseif mournWeather == 4 then
 				region.weatherChanceOvercast = 100
-			elseif tes3.findGlobal("MournWeather").value == 5 then
+			elseif mournWeather == 5 then
 				region.weatherChanceRain = 100
-			elseif tes3.findGlobal("MournWeather").value == 6 then
+			elseif mournWeather == 6 then
 				region.weatherChanceThunder = 100
-			elseif tes3.findGlobal("MournWeather").value == 7 then
+			elseif mournWeather == 7 then
 				region.weatherChanceAsh = 100
 			end
 		else
 			-- If we detect a Vvardenfell region, adjust Blight values per current MQ state --
 			if seasonalWeather.checkVv(region.id) == true then
-				region.weatherChanceClear = (seasonalChances[region.id][month][1]) - questStage
+				-- Never move more out of clear than there is, so the total stays the same
+				local clear = seasonalChances[region.id][month][1]
+				local shift = math.min(questStage, clear)
+				region.weatherChanceClear = clear - shift
 				region.weatherChanceCloudy = seasonalChances[region.id][month][2]
 				region.weatherChanceFoggy = seasonalChances[region.id][month][3]
 				region.weatherChanceOvercast = seasonalChances[region.id][month][4]
 				region.weatherChanceRain = seasonalChances[region.id][month][5]
 				region.weatherChanceThunder = seasonalChances[region.id][month][6]
 				region.weatherChanceAsh = seasonalChances[region.id][month][7]
-				region.weatherChanceBlight = (seasonalChances[region.id][month][8]) + questStage
+				region.weatherChanceBlight = seasonalChances[region.id][month][8] + shift
 				region.weatherChanceSnow = seasonalChances[region.id][month][9]
 				region.weatherChanceBlizzard = seasonalChances[region.id][month][10]
 			elseif seasonalChances[region.id] then
@@ -262,10 +262,18 @@ function seasonalWeather.calculate()
 	)
 end
 
+function seasonalWeather.stopTimer()
+	if randomiseTimer then
+		randomiseTimer:cancel()
+		randomiseTimer = nil
+	end
+end
+
 function seasonalWeather.startTimer()
+	seasonalWeather.stopTimer()
 	monthLast, regionLast = nil, nil
 	seasonalWeather.calculate()
-	timer.start {
+	randomiseTimer = timer.start {
 		duration = common.centralTimerDuration,
 		callback = seasonalWeather.calculate,
 		iterations = -1,
