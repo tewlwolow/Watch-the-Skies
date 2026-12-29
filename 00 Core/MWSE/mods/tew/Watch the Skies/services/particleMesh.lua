@@ -256,7 +256,8 @@ function particleMesh.isValidWeather()
 			or current == "Thunderstorm"
 			or current == "Snow")
 		and
-		((not nextW)
+		(
+			(not nextW)
 			or nextW == "Rain"
 			or nextW == "Thunderstorm"
 			or nextW == "Snow")
@@ -379,7 +380,7 @@ function particleMesh.changeParticleMesh(particleType, restore)
 	local name = restore and saved and saved[particleType]
 
 	-- Nothing to restore, or the file has since been removed
-	if not (name and meshByName[particleType][name]) then
+	if not (name and meshByName[particleType] and meshByName[particleType][name]) then
 		name = table.choice(meshNames[particleType])
 	end
 
@@ -422,6 +423,8 @@ end
 --------------------------------------------------------------------------------------
 
 local function checkWeather(restore)
+	if not (WtC and WtC.currentWeather) then return end
+
 	local weatherNow
 
 	if WtC.nextWeather then
@@ -440,29 +443,36 @@ local function checkWeather(restore)
 
 			local generation = invalidateTransition()
 
-			timer.start {
-				duration = 0.3,
+			if (currentParticleType) and (currentParticleType ~= particleWeatherType) then
+				timer.start {
+					duration = 0.2,
 
-				callback = function()
-					if generation ~= transitionGeneration then
-						return
-					end
+					callback = function()
+						if generation ~= transitionGeneration then
+							return
+						end
 
-					if not particleMesh.isValidWeather()
-						or (particleWeatherType == "snow"
-							and util.isBlockedTamrielWeather("Snow"))
-					then
-						return
-					end
+						if not particleMesh.isValidWeather()
+							or (particleWeatherType == "snow"
+								and util.isBlockedTamrielWeather("Snow"))
+						then
+							return
+						end
 
-					particleMesh.changeParticleMesh(
-						particleWeatherType,
-						restore
-					)
-				end,
+						particleMesh.changeParticleMesh(
+							particleWeatherType,
+							restore
+						)
+					end,
 
-				type = timer.game,
-			}
+					type = timer.game,
+				}
+			else
+				particleMesh.changeParticleMesh(
+					particleWeatherType,
+					restore
+				)
+			end
 		else
 			invalidateTransition()
 		end

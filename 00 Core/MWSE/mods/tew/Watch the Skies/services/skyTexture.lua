@@ -107,6 +107,7 @@ end
 local function applyRain()
 	if not config.variableRain then return end
 	local rain = WtC.weathers[5]
+	if not rain then return end
 	common.rainType = variableRain.getRainType(rain.maxParticles or 0) -- For interop
 	variableRain.adjustColours(common.rainType)
 end
@@ -116,12 +117,12 @@ end
 -- Push the saved choices into the engine. Never rolls anything.
 function skyTexture.apply()
 	local saved = persistence.get("skyTexture")
-	if not saved then return end
+	if not (saved and WtC) then return end
 
 	for i, weather in ipairs(WtC.weathers) do
 		local path = saved[weather.name]
 		-- The file may have been removed, or vanilla textures turned off
-		if path and table.find(textureListFor(i, weather), path) then
+		if path and table.find(textureListFor(i, weather) or {}, path) then
 			weather.cloudTexture = path
 		else
 			weather.cloudTexture = defaultSkyTextures[i]
@@ -135,7 +136,7 @@ end
 -- Choose new textures, record them in the save, then apply
 function skyTexture.randomise(includeCurrent)
 	local saved = persistence.get("skyTexture")
-	if not saved or WtC.nextWeather then return end
+	if not saved or not WtC or not WtC.currentWeather or WtC.nextWeather then return end
 
 	local current = WtC.currentWeather
 	if util.isBlockedTamrielWeather(current.name) then return end
@@ -143,7 +144,7 @@ function skyTexture.randomise(includeCurrent)
 	for index, weather in ipairs(WtC.weathers) do
 		-- TODO: check for off-by-one. weather.index looks 0-based, this loop index is 1-based.
 		if includeCurrent or current.index ~= index then
-			local list = textureListFor(index, weather)
+			local list = textureListFor(index, weather) or {}
 			if #list > 0 then
 				saved[weather.name] = getNonRepeating(weather.cloudTexture, list)
 			end
@@ -160,7 +161,7 @@ end
 
 function skyTexture.onCellChanged(e)
 	-- No previousCell means this is the load itself: don't overwrite the restore
-	if e.previousCell then
+	if e and e.previousCell then
 		skyTexture.randomise()
 	end
 end

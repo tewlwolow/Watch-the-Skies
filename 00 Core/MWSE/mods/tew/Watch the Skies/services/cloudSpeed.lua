@@ -5,6 +5,8 @@ local config = require("tew.Watch the Skies.config")
 
 local common = require("tew.Watch the Skies.components.common")
 local debugLog = common.debugLog
+local persistence = require("tew.Watch the Skies.components.persistence")
+local randomiseTimer
 local WtC = tes3.worldController.weatherController
 
 --------------------------------------------------------------------------------------
@@ -75,28 +77,56 @@ end
 
 function cloudSpeed.init()
 	cloudSpeed.storeDefaults()
-	cloudSpeed.randomise()
+	-- Also covers being enabled or reconfigured from the MCM mid-game
+	if tes3.player then cloudSpeed.onLoaded() end
 end
 
-function cloudSpeed.randomise()
+-- Saved values are unscaled, so a changed cloudSpeedMode applies to them too
+function cloudSpeed.apply()
+	local saved = persistence.get("cloudSpeed")
+	if not (saved and WtC) then return end
+	for i, w in pairs(WtC.weathers) do
+		local speed = saved[w.name]
+		if speed then
+			w.cloudsSpeed = speed / config.cloudSpeedMode
+		elseif defaultCloudSpeeds[i] then
+			w.cloudsSpeed = defaultCloudSpeeds[i]
+		end
+	end
+end
+
+function cloudSpeed.randomise(includeCurrent)
+	local saved = persistence.get("cloudSpeed")
+	if not (saved and WtC and WtC.currentWeather) then return end
 	local currentWeatherIndex = WtC.currentWeather.index
 	for i, w in pairs(WtC.weathers) do
 		-- TODO: check for off-by-one. weather.index looks 0-based, this loop index is 1-based.
-		if i == currentWeatherIndex then goto continue end
+		if not includeCurrent and i == currentWeatherIndex then goto continue end
 		local cloudSpeedDataForWeather = cloudSpeedData[i]
-		local randomIndex = math.random(#cloudSpeedDataForWeather)
-		w.cloudsSpeed = cloudSpeedDataForWeather[randomIndex] / config.cloudSpeedMode
+		if cloudSpeedDataForWeather then
+			saved[w.name] = table.choice(cloudSpeedDataForWeather)
+		end
 		::continue::
 	end
+	cloudSpeed.apply()
 	debugLog("Cloud speed randomised.")
 end
 
-function cloudSpeed.startTimer()
+function cloudSpeed.stopTimer()
+	if randomiseTimer then
+		randomiseTimer:cancel()
+		randomiseTimer = nil
+	end
+end
+
+function cloudSpeed.onLoaded()
 	cloudSpeed.storeDefaults()
-	cloudSpeed.randomise()
-	timer.start {
+	persistence.sync("cloudSpeed", cloudSpeed)
+	cloudSpeed.stopTimer()
+	randomiseTimer = timer.start {
 		duration = common.centralTimerDuration,
-		callback = cloudSpeed.randomise,
+		-- Wrapped, so timer data isn't read as includeCurrent
+		callback = function() cloudSpeed.randomise() end,
 		iterations = -1,
 		type = timer.game,
 	}

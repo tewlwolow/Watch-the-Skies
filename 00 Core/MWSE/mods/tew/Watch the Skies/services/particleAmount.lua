@@ -117,7 +117,7 @@ end
 
 function particleAmount.randomise()
 	local saved = persistence.get("particleAmount")
-	if not saved or WtC.nextWeather then return end
+	if not saved or not WtC or not WtC.currentWeather or WtC.nextWeather then return end
 	local currentWeatherIndex = WtC.currentWeather.index
 
 	for weather, values in pairs(particleAmountData) do
@@ -128,7 +128,9 @@ function particleAmount.randomise()
 
 	for _, index in ipairs(allowedIndexes) do
 		local weather = WtC.weathers[index]
-		saved[weather.name] = weather.maxParticles
+		if weather then
+			saved[weather.name] = weather.maxParticles
+		end
 	end
 
 	debugLog("Particles amount randomised.")
@@ -142,10 +144,12 @@ end
 
 function particleAmount.apply()
 	local saved = persistence.get("particleAmount")
-	if not saved then return end
+	if not (saved and WtC) then return end
 	for _, index in ipairs(allowedIndexes) do
 		local weather = WtC.weathers[index]
-		weather.maxParticles = saved[weather.name] or weather.maxParticles
+		if weather then
+			weather.maxParticles = saved[weather.name] or weather.maxParticles
+		end
 	end
 	-- AURA interop
 	event.trigger("WtS:maxParticlesChanged")

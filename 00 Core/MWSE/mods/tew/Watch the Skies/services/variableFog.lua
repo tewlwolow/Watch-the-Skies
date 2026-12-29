@@ -171,11 +171,12 @@ end
 --------------------------------------------------------------------------------------
 function variableFog.apply()
     local saved = persistence.get("variableFog")
-    if not (saved and saved.fog) then return end
+    if not (saved and saved.fog and mge and mge.weather) then return end
 
     for weatherIndex, preset in pairs(defaultFog) do
         -- String keys survive the trip through the save file
-        local fog = saved.fog[tostring(weatherIndex)] or preset
+        local fog = saved.fog[tostring(weatherIndex)]
+        if not (fog and fog.distance and fog.offset) then fog = preset end
         mge.weather.setDistantFog({
             weather  = weatherIndex,
             distance = fog.distance,

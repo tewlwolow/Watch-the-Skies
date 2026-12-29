@@ -163,7 +163,7 @@ events.services.cloudSpeed = {
 		debugLog("Initialising cloudSpeed service...")
 		local svc = require("tew.Watch the Skies.services.cloudSpeed")
 		registerEvents(events.services.cloudSpeed, {
-			{ event = tes3.event.loaded, func = svc.startTimer },
+			{ event = tes3.event.loaded, func = svc.onLoaded },
 		})
 		svc.init()
 		debugLog("cloudSpeed service initialized.")
@@ -172,6 +172,7 @@ events.services.cloudSpeed = {
 		debugLog("Stopping cloudSpeed service...")
 		local svc = require("tew.Watch the Skies.services.cloudSpeed")
 		unregisterEvents(events.services.cloudSpeed)
+		svc.stopTimer()
 		svc.restoreDefaults()
 		debugLog("cloudSpeed service stopped.")
 	end,

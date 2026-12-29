@@ -61,15 +61,19 @@ function variableRain.adjustColours(rainType)
     debugLog("Adjusting colours for rainType '" .. rainType .. "'")
 
     local WtC = tes3.worldController.weatherController
+    if not (WtC and rainLookup[rainType]) then return end
     local srcIndex = rainLookup[rainType].colourSource or 5
     local src = WtC.weathers[srcIndex]
     local dst = WtC.weathers[5]
 
     -- Always blend from the originals, otherwise each call compounds the last
     variableRain.storeDefaultRainColours()
+    if not (src and dst and defaultColors) then return end
     for _, key in ipairs(colourKeys) do
         local original = defaultColors[key]
-        dst[key].r, dst[key].g, dst[key].b = original.r, original.g, original.b
+        if original and dst[key] then
+            dst[key].r, dst[key].g, dst[key].b = original.r, original.g, original.b
+        end
     end
 
     local glare = rainLookup[rainType].glare or defaultGlare

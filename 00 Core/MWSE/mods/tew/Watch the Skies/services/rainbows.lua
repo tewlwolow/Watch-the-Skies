@@ -35,7 +35,7 @@ local BOW_TYPES = {
         weird = 1.0,
         broken = 0.0,
         forked = 0.0,
-        intensity = 0.92,
+        intensity = 0.90,
         saturation = 0.80,
         brightness = 0.19,
         secondary = 0.16,
@@ -46,8 +46,8 @@ local BOW_TYPES = {
         weird = 0.0,
         broken = 1.0,
         forked = 0.0,
-        intensity = 0.92,
-        saturation = 0.85,
+        intensity = 0.85,
+        saturation = 0.81,
         brightness = 0.22,
         secondary = 0.04,
     },
@@ -57,7 +57,7 @@ local BOW_TYPES = {
         weird = 0.0,
         broken = 0.0,
         forked = 1.0,
-        intensity = 0.94,
+        intensity = 0.88,
         saturation = 0.76,
         brightness = 0.20,
         secondary = 0.20,
@@ -537,10 +537,12 @@ function rainbows.update()
     setShaderVariable("rainbowAshTint", regionId and ASH_REGIONS[regionId] or 0.0)
 
     local saved = persistence.get("rainbows")
-    saved.wasWet = wasWet
-    saved.lastWetDroplets = lastWetDroplets
-    saved.lastWetTimestamp = lastWetTimestamp
-    saved.lastRegionId = lastRegionId
+    if saved then
+        saved.wasWet = wasWet
+        saved.lastWetDroplets = lastWetDroplets
+        saved.lastWetTimestamp = lastWetTimestamp
+        saved.lastRegionId = lastRegionId
+    end
 end
 
 -- ============================================================

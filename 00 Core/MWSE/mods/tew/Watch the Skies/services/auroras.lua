@@ -188,15 +188,10 @@ end
 -- One set of dice per night (noon to noon), stored in the save.
 local function getNight()
     local wc = tes3.worldController
+    if not wc then return nil end
     local night = math.floor((wc.daysPassed.value * 24 + wc.hour.value - 12) / 24)
     local saved = persistence.get("auroras")
-
-    -- Carry over saves made with the old key
-    local old = tes3.player.data.tewAurora
-    if old then
-        table.copy(old, saved)
-        tes3.player.data.tewAurora = nil
-    end
+    if not saved then return nil end
 
     if saved.night ~= night then
         saved.night = night
@@ -235,6 +230,7 @@ end
 
 local function updateTargets()
     local night = getNight()
+    if not night then return end
     local lat = updateLatitude()
 
     -- Set directly: fading between indices would flash other palettes.
