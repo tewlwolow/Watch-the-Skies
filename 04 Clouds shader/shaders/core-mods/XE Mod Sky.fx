@@ -75,15 +75,15 @@ SkyVertOut CloudsVS(StatVertIn IN) {
 // Pixel cloud shader
 // Clouds rendering from XE Mod Sky by Dexter (vtastek) ported to MGE XE >= 0.16.0 and edited by tewlwolow
 
-static const float dis3         = 0.014;   // displacement strength
-static const float timeFactor   = 0.00092;  // movement speed
+static const float dis3         = 0.0145;   // displacement strength
+static const float timeFactor   = 0.0014;  // movement speed
 static const float2 windDir     = float2(0, 1);  // the one direction the swirl moves in
-static const float breathe      = 0.25;    // soft expand / contract: 0 = off
-static const float haloStrength = 0.4;
+static const float breathe      = 0.36;    // soft expand / contract: 0 = off
+static const float haloStrength = 0.6;
 static const float incolFactor  = 0.4;
 
-static const float volume       = 0.58;    // strength of the shaded bases: 0 = flat
-static const float shadeReach   = 0.010;   // how far toward the sun thickness is read
+static const float volume       = 0.585;    // strength of the shaded bases: 0 = flat
+static const float shadeReach   = 0.014;   // how far toward the sun thickness is read
 static const float detailAmount = 0.6;     // fine structure: 0 = off
 static const float detailScale  = 5.0;     // size of fine structure: higher = finer
 
