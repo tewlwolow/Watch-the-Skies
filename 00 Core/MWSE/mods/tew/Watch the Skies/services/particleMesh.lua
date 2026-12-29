@@ -424,28 +424,34 @@ function particleMesh.particleMeshChecker()
 
 			local generation = invalidateTransition()
 
-			timer.start {
-				duration = 0.3,
+			if (currentParticleType) and (currentParticleType ~= particleWeatherType) then
+				timer.start {
+					duration = 0.2,
 
-				callback = function()
-					if generation ~= transitionGeneration then
-						return
-					end
+					callback = function()
+						if generation ~= transitionGeneration then
+							return
+						end
 
-					if not particleMesh.isValidWeather()
-						or (particleWeatherType == "snow"
-							and util.isBlockedTamrielWeather("Snow"))
-					then
-						return
-					end
+						if not particleMesh.isValidWeather()
+							or (particleWeatherType == "snow"
+								and util.isBlockedTamrielWeather("Snow"))
+						then
+							return
+						end
 
-					particleMesh.changeParticleMesh(
-						particleWeatherType
-					)
-				end,
+						particleMesh.changeParticleMesh(
+							particleWeatherType
+						)
+					end,
 
-				type = timer.game,
-			}
+					type = timer.game,
+				}
+			else
+				particleMesh.changeParticleMesh(
+					particleWeatherType
+				)
+			end
 		else
 			invalidateTransition()
 		end
