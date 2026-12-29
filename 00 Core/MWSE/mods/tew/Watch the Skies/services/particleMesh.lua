@@ -249,7 +249,8 @@ function particleMesh.isValidWeather()
 			or current == "Thunderstorm"
 			or current == "Snow")
 		and
-		((not nextW)
+		(
+			(not nextW)
 			or nextW == "Rain"
 			or nextW == "Thunderstorm"
 			or nextW == "Snow")
