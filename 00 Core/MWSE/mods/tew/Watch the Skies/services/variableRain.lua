@@ -65,6 +65,13 @@ function variableRain.adjustColours(rainType)
     local src = WtC.weathers[srcIndex]
     local dst = WtC.weathers[5]
 
+    -- Always blend from the originals, otherwise each call compounds the last
+    variableRain.storeDefaultRainColours()
+    for _, key in ipairs(colourKeys) do
+        local original = defaultColors[key]
+        dst[key].r, dst[key].g, dst[key].b = original.r, original.g, original.b
+    end
+
     local glare = rainLookup[rainType].glare or defaultGlare
     local brightness = rainLookup[rainType].brightness or 0.85
     local desat = math.max(0, math.min(1, rainLookup[rainType].desaturation or 1.0))

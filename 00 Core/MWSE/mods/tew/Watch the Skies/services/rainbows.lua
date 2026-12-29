@@ -3,6 +3,7 @@ local rainbows = {}
 local common = require("tew.Watch the Skies.components.common")
 local config = require("tew.Watch the Skies.config")
 local debugLog = common.debugLog
+local persistence = require("tew.Watch the Skies.components.persistence")
 
 local RAINBOW_SHADER = "tew_rainbows" -- the only rainbow shader
 
@@ -34,7 +35,7 @@ local BOW_TYPES = {
         weird = 1.0,
         broken = 0.0,
         forked = 0.0,
-        intensity = 0.90,
+        intensity = 0.92,
         saturation = 0.80,
         brightness = 0.19,
         secondary = 0.16,
@@ -45,8 +46,8 @@ local BOW_TYPES = {
         weird = 0.0,
         broken = 1.0,
         forked = 0.0,
-        intensity = 0.85,
-        saturation = 0.81,
+        intensity = 0.92,
+        saturation = 0.85,
         brightness = 0.22,
         secondary = 0.04,
     },
@@ -56,7 +57,7 @@ local BOW_TYPES = {
         weird = 0.0,
         broken = 0.0,
         forked = 1.0,
-        intensity = 0.88,
+        intensity = 0.94,
         saturation = 0.76,
         brightness = 0.20,
         secondary = 0.20,
@@ -382,6 +383,9 @@ local function rollBow()
         bow.palette = -1
     end
 
+    local saved = persistence.get("rainbows")
+    if saved then saved.bow = table.copy(bow) end
+
     debugLog(string.format(
         "Rainbows: next bow is %s, seed %.3f, palette %s.",
         bow.kind,
@@ -437,7 +441,6 @@ function rainbows.init()
     cancelTimer()
 
     wasWet = false
-    rollBow()
 
     if not getShader(RAINBOW_SHADER) then
         debugLog("Rainbows: unable to find or load an MGE XE shader.")
@@ -464,7 +467,8 @@ function rainbows.init()
         end,
     })
 
-    rainbows.update()
+    -- Enabled from the MCM mid-game
+    if tes3.player then rainbows.onLoaded() end
 end
 
 -- ============================================================
@@ -531,6 +535,36 @@ function rainbows.update()
     setShaderVariable("rainDroplets", clamp(rainDroplets, 0.0, 1.0))
     setShaderVariable("rainFogginess", FOGGINESS_BY_WEATHER[weather.index] or 0.0)
     setShaderVariable("rainbowAshTint", regionId and ASH_REGIONS[regionId] or 0.0)
+
+    local saved = persistence.get("rainbows")
+    saved.wasWet = wasWet
+    saved.lastWetDroplets = lastWetDroplets
+    saved.lastWetTimestamp = lastWetTimestamp
+    saved.lastRegionId = lastRegionId
+end
+
+-- ============================================================
+-- RESTORE
+-- ============================================================
+
+function rainbows.onLoaded()
+    local saved = persistence.get("rainbows")
+    if not saved then return end
+
+    wasWet = saved.wasWet or false
+    lastWetDroplets = saved.lastWetDroplets or 0.0
+    lastWetTimestamp = saved.lastWetTimestamp
+    lastRegionId = saved.lastRegionId
+
+    if saved.bow then
+        bow = table.copy(saved.bow)
+    else
+        rollBow()
+    end
+
+    setPaletteUniforms()
+    setBowStyle()
+    rainbows.update()
 end
 
 -- ============================================================

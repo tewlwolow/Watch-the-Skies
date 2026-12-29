@@ -5,6 +5,7 @@ local common              = require("tew.Watch the Skies.components.common")
 local util                = require("tew.Watch the Skies.util")
 local debugLog            = common.debugLog
 local seasonalChances     = require("tew.Watch the Skies.components.seasonalChances")
+local persistence = require("tew.Watch the Skies.components.persistence")
 local lastRegion
 
 --------------------------------------------------------------------------------------
@@ -99,7 +100,7 @@ end
 --------------------------------------------------------------------------------------
 -- APPLY FOG TO WEATHER
 --------------------------------------------------------------------------------------
-local function applyFogToWeather(weatherIndex, region)
+local function rollFog(weatherIndex, region)
     local preset = defaultFog[weatherIndex]
     if not preset then return end
 
@@ -154,49 +155,73 @@ local function applyFogToWeather(weatherIndex, region)
     ----------------------------------------------------------------------------------
     -- APPLY
     ----------------------------------------------------------------------------------
-    mge.weather.setDistantFog({
-        weather  = weatherIndex,
-        distance = finalDistance,
-        offset   = finalOffset,
-    })
-
-    debugLog(("Applied fog: weather=%d distance=%.3f offset=%.3f region=%s")
+    debugLog(("Rolled fog: weather=%d distance=%.3f offset=%.3f region=%s")
         :format(
             weatherIndex,
             finalDistance,
             finalOffset,
             region and region.id or "unknown"
         ))
+
+    return { distance = finalDistance, offset = finalOffset }
 end
 
 --------------------------------------------------------------------------------------
 -- APPLY FOG
 --------------------------------------------------------------------------------------
-function variableFog.applyFog()
+function variableFog.apply()
+    local saved = persistence.get("variableFog")
+    if not (saved and saved.fog) then return end
+
+    for weatherIndex, preset in pairs(defaultFog) do
+        -- String keys survive the trip through the save file
+        local fog = saved.fog[tostring(weatherIndex)] or preset
+        mge.weather.setDistantFog({
+            weather  = weatherIndex,
+            distance = fog.distance,
+            offset   = fog.offset,
+        })
+    end
+
+    lastRegion = saved.region
+end
+
+function variableFog.randomise()
+    local saved = persistence.get("variableFog")
+    if not saved then return end
+
     local region = tes3.getRegion(true)
+    saved.region = region and region.id
+    saved.fog = saved.fog or {}
 
     for weatherIndex in pairs(defaultFog) do
         local weatherName = weatherNames[weatherIndex]
 
         if not weatherName or not util.isBlockedTamrielWeather(weatherName) then
-            applyFogToWeather(weatherIndex, region)
+            saved.fog[tostring(weatherIndex)] = rollFog(weatherIndex, region)
         else
             debugLog("Skipping fog variation for blocked Tamriel weather.")
         end
     end
+
+    variableFog.apply()
+end
+
+function variableFog.onLoaded()
+    persistence.sync("variableFog", variableFog)
 end
 
 --------------------------------------------------------------------------------------
 -- CELL CHANGE HANDLER
 --------------------------------------------------------------------------------------
 function variableFog.onCellChanged(e)
-    if not (e and e.cell) then return end
+    -- No previousCell means this is the load itself, which onLoaded handles
+    if not (e and e.cell and e.previousCell) then return end
 
     local region = tes3.getRegion(true)
-    if region == lastRegion then return end
+    if (region and region.id) == lastRegion then return end
 
-    lastRegion = region
-    variableFog.applyFog()
+    variableFog.randomise()
 end
 
 --------------------------------------------------------------------------------------

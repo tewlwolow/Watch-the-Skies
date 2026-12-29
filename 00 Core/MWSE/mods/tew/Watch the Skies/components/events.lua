@@ -32,10 +32,10 @@ events.services.particleMesh = {
 			{ event = tes3.event.weatherTransitionStarted,  func = particleMesh.particleMeshChecker, opts = { priority = -250 } },
 			{ event = tes3.event.weatherTransitionFinished, func = particleMesh.particleMeshChecker, opts = { priority = -250 } },
 			{ event = tes3.event.weatherChangedImmediate,   func = particleMesh.particleMeshChecker, opts = { priority = -250 } },
-			{ event = tes3.event.loaded,                    func = particleMesh.particleMeshChecker, opts = { priority = -250 } },
+			{ event = tes3.event.loaded,                    func = particleMesh.onLoaded, opts = { priority = -250 } },
 			{ event = tes3.event.enterFrame,                func = particleMesh.reColourParticleMesh },
 		})
-		particleMesh.particleMeshChecker()
+		if tes3.player then particleMesh.onLoaded() end
 		debugLog("particleMesh service initialized.")
 	end,
 	stop = function()
@@ -54,14 +54,16 @@ events.services.particleAmount = {
 		local svc = require("tew.Watch the Skies.services.particleAmount")
 		svc.init()
 		registerEvents(events.services.particleAmount, {
-			{ event = tes3.event.loaded, func = svc.startTimer, opts = { priority = -150 } },
+			{ event = tes3.event.loaded, func = svc.onLoaded, opts = { priority = -150 } },
 		})
+		if tes3.player then svc.onLoaded() end
 		debugLog("particleAmount service initialized.")
 	end,
 	stop = function()
 		debugLog("Stopping particleAmount service...")
 		local svc = require("tew.Watch the Skies.services.particleAmount")
 		unregisterEvents(events.services.particleAmount)
+		svc.stopTimer()
 		svc.restoreDefaults()
 		debugLog("particleAmount service stopped.")
 	end,
@@ -117,12 +119,13 @@ events.services.skyTexture = {
 		debugLog("Initialising skyTexture service...")
 		local skyTexture = require("tew.Watch the Skies.services.skyTexture")
 		registerEvents(events.services.skyTexture, {
-			{ event = tes3.event.loaded,                  func = skyTexture.startTimer, opts = { priority = -250 } },
-			{ event = tes3.event.loaded,                  func = skyTexture.randomise,  opts = { priority = -250 } },
-			{ event = tes3.event.cellChanged,             func = skyTexture.randomise,  opts = { priority = -250 } },
-			{ event = tes3.event.weatherChangedImmediate, func = skyTexture.randomise,  opts = { priority = -250 } },
+			{ event = tes3.event.loaded,                  func = skyTexture.onLoaded,         opts = { priority = -250 } },
+			{ event = tes3.event.cellChanged,             func = skyTexture.onCellChanged,    opts = { priority = -250 } },
+			{ event = tes3.event.weatherChangedImmediate, func = skyTexture.onWeatherChanged, opts = { priority = -250 } },
 		})
-		skyTexture.init({ immediate = true })
+		skyTexture.init()
+		-- Enabled from the MCM mid-game: `loaded` has already fired
+		if tes3.player then skyTexture.onLoaded() end
 		debugLog("skyTexture service initialized.")
 	end,
 	stop = function()
@@ -243,9 +246,11 @@ events.services.variableFog = {
 		local svc = require("tew.Watch the Skies.services.variableFog")
 		svc.restoreDefaults()
 		registerEvents(events.services.variableFog, {
+			{ event = tes3.event.loaded,                  func = svc.onLoaded },
 			{ event = tes3.event.cellChanged,             func = svc.onCellChanged, opts = { priority = 1001 } },
 			{ event = tes3.event.weatherChangedImmediate, func = svc.onCellChanged, opts = { priority = 1001 } },
 		})
+		if tes3.player then svc.onLoaded() end
 		debugLog("variableFog service initialized.")
 	end,
 	stop = function()
@@ -267,6 +272,7 @@ events.services.rainbows = {
 
 		registerEvents(events.services.rainbows, {
 			{ event = tes3.event.simulate, func = svc.update },
+			{ event = tes3.event.loaded,   func = svc.onLoaded, opts = { priority = -250 } },
 		})
 
 		debugLog("rainbows service initialized.")
@@ -294,7 +300,7 @@ events.services.auroras = {
 
 		registerEvents(events.services.auroras, {
 			{ event = tes3.event.simulate,                  func = svc.update },
-			{ event = tes3.event.loaded,                    func = svc.update },
+			{ event = tes3.event.loaded,                    func = svc.onLoaded },
 			{ event = tes3.event.weatherTransitionFinished, func = svc.update },
 			{ event = tes3.event.weatherChangedImmediate,   func = svc.update },
 		})

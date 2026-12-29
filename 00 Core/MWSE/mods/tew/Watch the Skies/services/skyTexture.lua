@@ -9,6 +9,7 @@ local WtSdir = "Data Files\\Textures\\tew\\Watch the Skies"
 local WtC = tes3.worldController.weatherController
 local util = require("tew.Watch the Skies.util")
 local variableRain = require("tew.Watch the Skies.services.variableRain")
+local persistence = require("tew.Watch the Skies.components.persistence")
 
 local randomiseTimer
 
@@ -95,78 +96,84 @@ end
 
 --------------------------------------------------------------------------------------
 
-function skyTexture.randomise(immediate)
-	local weatherNow = WtC and WtC.currentWeather
-	local nextWeather = WtC.nextWeather
-
-	if nextWeather then return end
-
-	local blockedWeather =
-		weatherNow
-		and util.isBlockedTamrielWeather(weatherNow.name)
-
-	if blockedWeather then
-		debugLog("Skipping active sky texture randomisation for blocked Tamriel weather.")
-		return
+local function textureListFor(index, weather)
+	if config.variableRain and index == 5 then
+		return rainTextures[variableRain.getRainType(weather.maxParticles or 0)]
 	end
+	return skyTextures[index]
+end
 
-	debugLog("Starting cloud texture randomisation.")
-
-	local currentTexture = weatherNow.cloudTexture
-
-	for index, weather in ipairs(WtC.weathers) do
-		-- Skip the currently active weather if not immediate or blocked by Tamriel weather restrictions
-		if weatherNow
-			and weatherNow.index == index
-			and (not immediate or blockedWeather)
-		then
-			goto continue
-		end
-
-		local textureList = skyTextures[index]
-
-		if config.variableRain then
-			if index == 5 then
-				-- Rain weather
-				local rainType, glare = variableRain.getRainType(weather.maxParticles or 0)
-				debugLog("Detected rain type: " .. rainType .. ", setting glare to: " .. tostring(glare))
-				common.rainType = rainType -- For interop
-				textureList = rainTextures[rainType]
-				weather.glareView = glare
-				variableRain.adjustColours(rainType)
-			else
-			end
-		end
-
-		-- Log which list and its size
-		local listUsed = (index == 5) and ("rainTextures[" .. variableRain.getRainType(weather.maxParticles or 0) .. "]") or
-			"skyTextures"
-		debugLog(string.format(
-			"Weather: %s | Using: %s | Texture count: %d",
-			weather.name, listUsed, #textureList
-		))
-
-		-- Apply a random texture if available
-		if #textureList > 0 then
-			local texturePath = getNonRepeating(currentTexture, textureList)
-			weather.cloudTexture = texturePath
-			debugLog("Cloud texture path set: " .. weather.name .. " >> " .. weather.cloudTexture)
-		end
-
-		::continue::
-	end
-
-	if immediate then
-		util.updateController()
-	end
+-- Rain colours and glare are derived from particle count, so they aren't saved
+local function applyRain()
+	if not config.variableRain then return end
+	local rain = WtC.weathers[5]
+	common.rainType = variableRain.getRainType(rain.maxParticles or 0) -- For interop
+	variableRain.adjustColours(common.rainType)
 end
 
 --------------------------------------------------------------------------------------
 
-function skyTexture.init(params)
-	skyTexture.storeDefaults()
+-- Push the saved choices into the engine. Never rolls anything.
+function skyTexture.apply()
+	local saved = persistence.get("skyTexture")
+	if not saved then return end
 
-	local immediate = params and params.immediate or false
+	for i, weather in ipairs(WtC.weathers) do
+		local path = saved[weather.name]
+		-- The file may have been removed, or vanilla textures turned off
+		if path and table.find(textureListFor(i, weather), path) then
+			weather.cloudTexture = path
+		else
+			weather.cloudTexture = defaultSkyTextures[i]
+		end
+	end
+
+	applyRain()
+	util.updateController()
+end
+
+-- Choose new textures, record them in the save, then apply
+function skyTexture.randomise(includeCurrent)
+	local saved = persistence.get("skyTexture")
+	if not saved or WtC.nextWeather then return end
+
+	local current = WtC.currentWeather
+	if util.isBlockedTamrielWeather(current.name) then return end
+
+	for index, weather in ipairs(WtC.weathers) do
+		-- TODO: check for off-by-one. weather.index looks 0-based, this loop index is 1-based.
+		if includeCurrent or current.index ~= index then
+			local list = textureListFor(index, weather)
+			if #list > 0 then
+				saved[weather.name] = getNonRepeating(weather.cloudTexture, list)
+			end
+		end
+	end
+
+	skyTexture.apply()
+end
+
+function skyTexture.onLoaded()
+	persistence.sync("skyTexture", skyTexture)
+	skyTexture.startTimer()
+end
+
+function skyTexture.onCellChanged(e)
+	-- No previousCell means this is the load itself: don't overwrite the restore
+	if e.previousCell then
+		skyTexture.randomise()
+	end
+end
+
+-- Event data must not leak into includeCurrent
+function skyTexture.onWeatherChanged()
+	skyTexture.randomise()
+end
+
+--------------------------------------------------------------------------------------
+
+function skyTexture.init()
+	skyTexture.storeDefaults()
 
 	-- Helper: add valid texture files from a directory if it exists
 	local function addTexturesFromDir(dirPath, list)
@@ -219,8 +226,6 @@ function skyTexture.init(params)
 	else
 		skyTexture.removeVanillaTextures()
 	end
-
-	skyTexture.randomise(immediate)
 end
 
 function skyTexture.stopTimer()

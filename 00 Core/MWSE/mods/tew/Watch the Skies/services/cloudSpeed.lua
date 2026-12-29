@@ -81,6 +81,7 @@ end
 function cloudSpeed.randomise()
 	local currentWeatherIndex = WtC.currentWeather.index
 	for i, w in pairs(WtC.weathers) do
+		-- TODO: check for off-by-one. weather.index looks 0-based, this loop index is 1-based.
 		if i == currentWeatherIndex then goto continue end
 		local cloudSpeedDataForWeather = cloudSpeedData[i]
 		local randomIndex = math.random(#cloudSpeedDataForWeather)

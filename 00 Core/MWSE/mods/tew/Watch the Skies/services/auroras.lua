@@ -3,6 +3,7 @@ local auroras = {}
 local common = require("tew.Watch the Skies.components.common")
 local config = require("tew.Watch the Skies.config")
 local debugLog = common.debugLog
+local persistence = require("tew.Watch the Skies.components.persistence")
 
 local SHADER_NAME = "tew_auroras"
 
@@ -188,26 +189,32 @@ end
 local function getNight()
     local wc = tes3.worldController
     local night = math.floor((wc.daysPassed.value * 24 + wc.hour.value - 12) / 24)
-    local data = tes3.player.data
+    local saved = persistence.get("auroras")
 
-    if not data.tewAurora or data.tewAurora.night ~= night then
-        data.tewAurora = {
-            night = night,
-            roll = math.random(),
-            power = lerp(0.75, 1.15, math.random()),
-            storm = math.random() < STORM_CHANCE,
-        }
+    -- Carry over saves made with the old key
+    local old = tes3.player.data.tewAurora
+    if old then
+        table.copy(old, saved)
+        tes3.player.data.tewAurora = nil
+    end
+
+    if saved.night ~= night then
+        saved.night = night
+        saved.roll = math.random()
+        saved.power = lerp(0.75, 1.15, math.random())
+        saved.storm = math.random() < STORM_CHANCE
+        saved.palette = nil
         debugLog(string.format("Auroras: new night, roll %.2f, power %.2f, storm %s.",
-            data.tewAurora.roll, data.tewAurora.power, tostring(data.tewAurora.storm)))
+            saved.roll, saved.power, tostring(saved.storm)))
     end
 
     -- Also covers nights saved before palettes existed.
-    if not data.tewAurora.palette then
-        data.tewAurora.palette = pickPalette()
-        debugLog("Auroras: palette " .. data.tewAurora.palette .. ".")
+    if not saved.palette then
+        saved.palette = pickPalette()
+        debugLog("Auroras: palette " .. saved.palette .. ".")
     end
 
-    return data.tewAurora
+    return saved
 end
 
 -- 0 in daylight, 1 at night, with a one hour fade at each end.
@@ -358,6 +365,13 @@ function auroras.update()
     if first then
         apply(1.0)
     end
+end
+
+-- Don't fade in from whatever the previously loaded save was showing
+function auroras.onLoaded()
+    current = {}
+    target = {}
+    auroras.update()
 end
 
 function auroras.stop()
