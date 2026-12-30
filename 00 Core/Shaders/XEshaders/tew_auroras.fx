@@ -42,6 +42,10 @@ float auroraPaletteIndex = 0.0; // 0 to 9, see selectPalette
 // Shape of tonight's display, set from Lua.
 float auroraForm = 1.0;   // 0 to 5, see selectShape
 float auroraSeed = 0.0;   // 0 to 999
+float auroraNextForm = 1.0;  // form being blended towards
+float auroraFormMix = 0.0;   // 0 = auroraForm, 1 = auroraNextForm
+float auroraSurge = 0.0;     // 0 to 1 during an outburst
+
 
 texture lastshader;
 texture depthframe;
@@ -411,39 +415,66 @@ float3 auroraRamp(float u)
 static float4 shapeA; // fold, bow, thickness, rays
 static float4 shapeB; // gaps, ray falloff, main offset, swirl
 static float4 shapeC; // heading cos, heading sin, noise shift, swirl x
+static float2 shapeFar; // second curtain distance, strength
+
+// farther: distance and strength of the second curtain.
+void formShape(float form, out float4 a, out float4 b, out float2 farther)
+{
+    if(form < 0.5)          // Quiet arc: smooth, bowed, soft
+    {
+        a = float4(0.30, 0.16, 1.60, 0.30);
+        b = float4(0.10, 1.50, 1.00, 0.0);
+        farther = float2(1.9, 1.0);
+    }
+    else if(form < 1.5)     // Drapery: the original look
+    {
+        a = float4(1.00, 0.02, 1.00, 1.00);
+        b = float4(1.00, 1.00, 1.00, 0.0);
+        farther = float2(1.9, 1.0);
+    }
+    else if(form < 2.5)     // Great swirl
+    {
+        a = float4(0.45, 0.00, 1.10, 0.90);
+        b = float4(0.40, 1.00, 1.00, 3.2);
+        farther = float2(1.9, 1.0);
+    }
+    else if(form < 3.5)     // Broken pillars: tall, separate rays
+    {
+        a = float4(0.60, 0.04, 1.40, 1.30);
+        b = float4(1.25, 0.50, 1.00, 0.0);
+        farther = float2(1.9, 1.0);
+    }
+    else if(form < 4.5)     // Twin bands: thin, close together
+    {
+        a = float4(0.65, 0.09, 0.65, 0.70);
+        b = float4(0.35, 1.35, 1.00, 0.0);
+        farther = float2(1.35, 1.6);
+    }
+    else                    // Crown: folds almost overhead
+    {
+        a = float4(1.50, 0.00, 1.10, 1.15);
+        b = float4(0.80, 0.75, 0.30, 0.0);
+        farther = float2(1.9, 1.0);
+    }
+}
 
 void selectShape()
 {
-    if(auroraForm < 0.5)        // Quiet arc: smooth, bowed, soft
-    {
-        shapeA = float4(0.30, 0.16, 1.60, 0.30);
-        shapeB = float4(0.10, 1.50, 1.00, 0.0);
-    }
-    else if(auroraForm < 1.5)   // Drapery: the original look
-    {
-        shapeA = float4(1.00, 0.02, 1.00, 1.00);
-        shapeB = float4(1.00, 1.00, 1.00, 0.0);
-    }
-    else if(auroraForm < 2.5)   // Great swirl
-    {
-        shapeA = float4(0.45, 0.00, 1.10, 0.90);
-        shapeB = float4(0.40, 1.00, 1.00, 3.2);
-    }
-    else if(auroraForm < 3.5)   // Broken pillars: tall, separate rays
-    {
-        shapeA = float4(0.60, 0.04, 1.40, 1.30);
-        shapeB = float4(1.25, 0.50, 1.00, 0.0);
-    }
-    else if(auroraForm < 4.5)   // Twin bands: thin, close together
-    {
-        shapeA = float4(0.65, 0.09, 0.65, 0.70);
-        shapeB = float4(0.35, 1.35, 1.00, 0.0);
-    }
-    else                        // Crown: folds almost overhead
-    {
-        shapeA = float4(1.50, 0.00, 1.10, 1.15);
-        shapeB = float4(0.80, 0.75, 0.30, 0.0);
-    }
+    float4 a0, b0, a1, b1;
+    float2 f0, f1;
+    formShape(auroraForm, a0, b0, f0);
+    formShape(auroraNextForm, a1, b1, f1);
+
+    float blend = saturate(auroraFormMix);
+    shapeA = lerp(a0, a1, blend);
+    shapeB = lerp(b0, b1, blend);
+    shapeFar = lerp(f0, f1, blend);
+
+    // Outbursts: deeper folds, sharper and longer rays.
+    float surge = saturate(auroraSurge);
+    shapeA.x *= 1.0 + 0.55 * surge;
+    shapeA.w += 0.35 * surge;
+    shapeB.y *= 1.0 - 0.45 * surge;
 
     float k = auroraSeed + 1.0;
 
@@ -613,9 +644,8 @@ float3 calculateAurora(float3 dir)
     float mainOffset = mainDistance * lerp(1.0, shapeB.z, auroraAmount);
 
     // Twin bands pull the far curtain in close to the main one.
-    bool twin = auroraForm > 3.5 && auroraForm < 4.5;
-    float farOffset = mainDistance * (twin ? 1.35 : 1.9);
-    farStrength *= twin ? 1.6 : 1.0;
+    float farOffset = mainDistance * shapeFar.x;
+    farStrength *= shapeFar.y;
 
     float2 swirlCentre = float2(shapeC.w, mainOffset);
 
@@ -791,7 +821,7 @@ float4 auroraPS(
 
     aurora = rotateHue(aurora, colourRotationSpeed * time);
 
-    // Screen blend. Cloud occlusion comes from depthMask above.
+    // Screen blend.
     scene.rgb += aurora * mask * (1.0 - saturate(scene.rgb));
 
     // Deband: about one 8-bit step of fine noise, applied after
