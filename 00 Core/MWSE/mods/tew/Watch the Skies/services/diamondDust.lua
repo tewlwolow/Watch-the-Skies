@@ -16,16 +16,6 @@ local BASE_PILLAR = 0.35
 -- Testing
 local FORCE_DUST = false
 
--- Regions cold enough for diamond dust. Add modded snow regions here.
-local COLD_REGIONS = {
-    ["Brodir Grove Region"] = true,
-    ["Felsaad Coast Region"] = true,
-    ["Hirstaang Forest Region"] = true,
-    ["Isinfier Plains Region"] = true,
-    ["Moesring Mountains Region"] = true,
-    ["Thirsk Region"] = true,
-}
-
 local AMOUNT_BY_WEATHER = {
     [tes3.weather.clear] = 1.0,
     [tes3.weather.cloudy] = 0.6,
@@ -93,7 +83,7 @@ local function updateTarget()
     -- Interiors are skipped by the shader, so keep the last value there.
     local cell = tes3.player.cell
     if cell and not cell.isInterior then
-        local cold = cell.region and COLD_REGIONS[cell.region.id]
+        local cold = cell.region and config.diamondDustRegions[cell.region.id]
         target = cold and getWeatherValue(AMOUNT_BY_WEATHER) * (0.6 + 0.4 * getNightFactor()) or 0.0
     end
     if FORCE_DUST then

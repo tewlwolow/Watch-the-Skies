@@ -101,6 +101,7 @@ local function updateShader()
     setShaderVariable("meteorRadiantEl", night.elevation)
     setShaderVariable("meteorRate", clamp((shower and RATE_SHOWER or RATE_NORMAL) * frequency, 0.0, 1.0))
     setShaderVariable("meteorBrightness", (config.meteorStrength or 100) / 100)
+    setShaderVariable("meteorMagic", (config.meteorMagicChance or 8) / 100)
     setShaderVariable("meteorVisibility", getNightFactor() * getWeatherValue(OPACITY_BY_WEATHER))
 end
 

@@ -25,7 +25,20 @@ return mwse.loadConfig("Watch the Skies", {
     meteorFrequency = 100,
     meteorShowerChance = 7,
     meteorStrength = 100,
+    meteorMagicChance = 8,
     diamondDust = true,
     diamondDustStrength = 100,
     diamondDustPillar = 100,
+    diamondDustRegions = {
+        ["Brodir Grove Region"] = true,
+        ["Felsaad Coast Region"] = true,
+        ["Hirstaang Forest Region"] = true,
+        ["Isinfier Plains Region"] = true,
+        ["Moesring Mountains Region"] = true,
+        ["Thirsk Region"] = true,
+    },
+    ashRainbowRegions = {
+        ["Ashlands Region"] = true,
+        ["Red Mountain Region"] = true,
+    },
 })

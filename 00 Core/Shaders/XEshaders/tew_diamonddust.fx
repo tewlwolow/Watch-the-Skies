@@ -27,6 +27,7 @@ float dustFallSpeed = 4.0;      // units per second
 float sunPillarStrength = 0.35;
 
 #define LAYERS 7
+#define DENSITY 0.55            // share of crystals kept, 0 to 1
 
 float3 hash33(float3 p)
 {
@@ -70,14 +71,16 @@ float4 dustPS(float2 tex : TEXCOORD0) : COLOR0
         float radius = pixel * (1.0 + 1.3 * r2.x);
         float dot_ = saturate(1.0 - miss / radius);
         float near_ = saturate(1.5 - abs(along - reach) / (size * 0.6));
-        float shown = step(along * viewScale, depth);
+        float shown = step(along * viewScale, depth) *
+            step(frac(r2.x * 7.31 + r2.z * 3.17), DENSITY);
 
         // Each crystal flashes briefly as it turns.
         float flash = pow(0.5 + 0.5 * sin(time * (1.5 + 3.0 * r2.y) + r2.z * 6.283), 10.0);
 
-        float3 tint = lerp(float3(0.80, 0.90, 1.0),
-            saturate(0.6 + 0.6 * cos(6.283 * (r.x + float3(0.0, 0.33, 0.67)))),
-            step(0.90, r.y));
+        // Mostly icy white, with the odd faint prismatic glint.
+        float3 prism = saturate(0.6 + 0.6 * cos(6.283 * (r.x + float3(0.0, 0.33, 0.67))));
+        float3 ice = float3(0.90, 0.94, 1.0);
+        float3 tint = lerp(ice, lerp(ice, prism, 0.3), step(0.96, r.y));
 
         light += tint * dot_ * near_ * shown * (0.08 + flash) * lerp(1.0, 0.55, i / 6.0);
         reach *= 1.45;

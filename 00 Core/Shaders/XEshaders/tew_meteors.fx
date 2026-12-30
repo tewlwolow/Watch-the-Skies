@@ -27,6 +27,7 @@ float meteorRadiantEl = 0.8;    // radians
 
 float meteorBrightness = 1.0;
 float fireballChance = 0.03;
+float meteorMagic = 0.08;       // share of meteors that are magical
 
 #define SLOTS 6
 
@@ -36,6 +37,16 @@ float hash11(float p)
     p *= p + 33.33;
     p *= p + p;
     return frac(p);
+}
+
+// Tail from back to head, brightest and widest at the head.
+float streakAt(float3 dir, float3 back, float3 head, float width, out float k)
+{
+    float3 seg = head - back;
+    k = saturate(dot(dir - back, seg) / max(dot(seg, seg), 0.0000001));
+    float dist = length(dir - back - seg * k);
+    float w = width * (0.2 + 0.8 * k);
+    return exp(-dist * dist / (w * w)) * k * sqrt(k);
 }
 
 float4 meteorPS(float2 tex : TEXCOORD0) : COLOR0
@@ -74,8 +85,13 @@ float4 meteorPS(float2 tex : TEXCOORD0) : COLOR0
         [branch]
         if(hash11(id + 0.5) < meteorRate)
         {
-            float big = step(hash11(id + 7.1), fireballChance);
-            float life = lerp(0.5, 1.1, hash11(id + 2.3)) * (1.0 + big * 1.5);
+            // Magic: 1 = Azura's star, 2 = shattering shard.
+            float magic = step(hash11(id + 41.3), meteorMagic) *
+                (1.0 + step(0.5, hash11(id + 43.9)));
+            float azura = step(0.5, magic) * step(magic, 1.5);
+            float shard = step(1.5, magic);
+            float big = max(step(hash11(id + 7.1), fireballChance), azura);
+            float life = lerp(0.8, 1.6, hash11(id + 2.3)) * (1.0 + big * 1.5);
             float delay = hash11(id + 3.7) * max(period - life, 0.0);
             float age = (frac(clock) * period - delay) / life;
 
@@ -88,27 +104,74 @@ float4 meteorPS(float2 tex : TEXCOORD0) : COLOR0
 
                 // Meteors of one night fly away from the same point.
                 float3 travel = normalize(start * dot(start, radiant) - radiant + 0.0001);
-                float reach = lerp(0.10, 0.32, hash11(id + 23.1)) * (1.0 + big);
+                float reach = lerp(0.18, 0.50, hash11(id + 23.1)) * (1.0 + big * 0.6);
 
                 float3 head = normalize(start + travel * reach * age);
-                float3 back = normalize(start + travel * reach * max(age - 0.45, 0.0));
-                float3 seg = head - back;
-                float k = saturate(dot(dir - back, seg) / max(dot(seg, seg), 0.0000001));
-                float dist = length(dir - back - seg * k);
+                float3 back = normalize(start + travel * reach * max(age - 0.85, 0.0));
+                float3 side = normalize(cross(head, travel));
 
-                float width = pixel * (0.7 + big * 1.6) * (0.35 + 0.65 * k);
-                float fade = smoothstep(0.0, 0.15, age) * (1.0 - smoothstep(0.6, 1.0, age));
-
-                float streak = exp(-dist * dist / (width * width)) * k * k;
-                float headDist = length(dir - head);
-                float glow = exp(-headDist / (pixel * (3.0 + big * 14.0))) * (0.35 + big * 0.4);
+                float width = pixel * (0.9 + big * 1.9);
+                float fade = smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(0.65, 1.0, age));
 
                 float3 tint = lerp(float3(0.75, 0.85, 1.0), float3(1.0, 0.82, 0.55),
                     step(0.7, hash11(id + 29.7)));
                 tint = lerp(tint, float3(0.55, 1.0, 0.75), big);
+                tint = lerp(tint, float3(1.0, 0.55, 0.80), azura);
+                tint = lerp(tint, float3(0.60, 0.75, 1.0), shard);
 
-                light += tint * (streak + glow) * fade *
-                    lerp(0.45, 1.0, hash11(id + 31.3)) * (1.0 + big * 0.8);
+                float k;
+                float streak = streakAt(dir, back, head, width, k);
+                // The far end of a magical tail cools to another colour.
+                float3 tailTint = lerp(tint, float3(0.45, 0.35, 1.0),
+                    max(azura, big * 0.5) * (1.0 - k));
+
+                // A shard breaks in three past the middle of its flight.
+                float split = shard * max(age - 0.5, 0.0) * reach * 0.35;
+                [branch]
+                if(split > 0.0)
+                {
+                    float k2;
+                    float3 mid = normalize(lerp(back, head, 0.45));
+                    streak += 0.7 * streakAt(dir, mid, normalize(head + side * split), width * 0.6, k2);
+                    streak += 0.7 * streakAt(dir, mid, normalize(head - side * split), width * 0.6, k2);
+                }
+
+                float3 toHead = dir - head;
+                float headDist = length(toHead);
+                float glow = exp(-headDist / (pixel * (3.5 + big * 14.0))) * (0.4 + big * 0.4);
+
+                // Azura's star: an eight-pointed flare around the head.
+                [branch]
+                if(azura > 0.5)
+                {
+                    float2 p = float2(dot(toHead, travel), dot(toHead, side)) / pixel;
+                    float2 q = float2(p.x + p.y, p.x - p.y) * 0.707;
+                    float rays = exp(-abs(p.x * p.y) / 6.0) + 0.6 * exp(-abs(q.x * q.y) / 6.0);
+                    glow += rays * exp(-headDist / (pixel * 22.0)) *
+                        (0.8 + 0.2 * sin(time * 9.0));
+                }
+
+                // Embers drifting off the tails of fireballs and magic meteors.
+                float embers = 0.0;
+                [branch]
+                if(big + shard > 0.5)
+                {
+                    float3 rel = dir - back;
+                    float3 seg = head - back;
+                    float len = max(length(seg), 0.0001);
+                    float2 p = float2(dot(rel, seg) / len, dot(rel, side)) / (pixel * 5.0);
+                    float2 cell = floor(p);
+                    float h = hash11(cell.x * 17.0 + cell.y * 59.0 + id);
+                    float2 spot = frac(p) - 0.5;
+                    float along = p.x * pixel * 5.0 / len;
+                    embers = saturate(1.0 - length(spot) * 3.0) * step(0.65, h) *
+                        step(0.0, along) * step(along, 1.0) * along *
+                        exp(-abs(p.y) / 1.8) *
+                        (0.5 + 0.5 * sin(time * 12.0 + h * 40.0));
+                }
+
+                light += (tailTint * streak + tint * (glow + embers)) * fade *
+                    lerp(0.55, 1.0, hash11(id + 31.3)) * (1.0 + big * 0.8);
             }
         }
     }

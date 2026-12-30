@@ -111,11 +111,6 @@ end
 
 
 
-local ASH_REGIONS = {
-    ["Ashlands Region"] = 1.0,
-    ["Red Mountain Region"] = 1.0,
-}
-
 -- Weather particle ranges.
 -- Snow is intentionally excluded.
 local PARTICLE_RANGES = {
@@ -534,7 +529,7 @@ function rainbows.update()
 
     setShaderVariable("rainDroplets", clamp(rainDroplets, 0.0, 1.0))
     setShaderVariable("rainFogginess", FOGGINESS_BY_WEATHER[weather.index] or 0.0)
-    setShaderVariable("rainbowAshTint", regionId and ASH_REGIONS[regionId] or 0.0)
+    setShaderVariable("rainbowAshTint", regionId and config.ashRainbowRegions[regionId] and 1.0 or 0.0)
 
     local saved = persistence.get("rainbows")
     if saved then
