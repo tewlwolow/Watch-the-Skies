@@ -238,6 +238,11 @@ float3 toWorld(float2 tex)
 #define AURORA_STEPS 48
 
 float auroraExposure = 9.0;
+
+// Per-pixel shift of the samples, 0 = off, 1 = a full step.
+// Hides slice bands. Lower it if the sky looks grainy.
+float sampleJitter = 0.8;
+static float rayOffset = 0.5;
 float curtainThickness = 0.085;
 
 // ------------------------------------------------------------
@@ -258,6 +263,17 @@ float noise1D(float x)
     float f = frac(x);
     f = f * f * (3.0 - 2.0 * f);
     return lerp(hash11(i), hash11(i + 1.0), f);
+}
+
+// Same noise, also returning its slope in y.
+float2 noiseSlope(float x)
+{
+    float i = floor(x);
+    float f = frac(x);
+    float a = hash11(i);
+    float b = hash11(i + 1.0);
+    return float2(lerp(a, b, f * f * (3.0 - 2.0 * f)),
+        (b - a) * 6.0 * f * (1.0 - f));
 }
 
 // ------------------------------------------------------------
@@ -469,11 +485,22 @@ float3 sampleCurtain(
     float fs = curtainFrequency / 5.0;
 
     // Large folds, smaller folds, fine ripples.
-    float fold =
-        (noise1D(x * 0.55 * fs + t * 0.35 + seed) - 0.5) * 1.5 * distortion +
-        (noise1D(x * 1.60 * fs - t * 0.60 + seed * 3.0) - 0.5) * 0.55 * distortion +
-        (noise1D(x * 4.50 + t * 1.10) - 0.5) * 0.11 *
-            saturate(2.0 - abs(stepSize.x) * 4.5 * 6.0);
+    float2 n1 = noiseSlope(x * 0.55 * fs + t * 0.35 + seed);
+    float2 n2 = noiseSlope(x * 1.60 * fs - t * 0.60 + seed * 3.0);
+    float2 n3 = noiseSlope(x * 4.50 + t * 1.10);
+
+    float amp1 = 1.5 * distortion;
+    float amp2 = 0.55 * distortion;
+    float amp3 = 0.11 * saturate(2.0 - abs(stepSize.x) * 4.5 * 6.0);
+
+    float fold = (n1.x - 0.5) * amp1 +
+        (n2.x - 0.5) * amp2 +
+        (n3.x - 0.5) * amp3;
+
+    // How steeply the folds run at this point.
+    float foldSlope = n1.y * amp1 * 0.55 * fs +
+        n2.y * amp2 * 1.60 * fs +
+        n3.y * amp3 * 4.50;
 
     // The sheet braids around itself as it rises.
     float twist = auroraWeirdness * 0.07 *
@@ -485,8 +512,13 @@ float3 sampleCurtain(
     float d = p.y - offset - fold - twist + bow;
     // Never thinner than the gap between ray march samples,
     // otherwise the samples show up as bands or grain.
+    // Distance to the sheet covered by one step, including the
+    // slope of the folds and the bow.
+    float bowSlope = p.x * p.x < 16.0 ? 2.0 * shapeA.y * p.x : 0.0;
+    float across = stepSize.y + (bowSlope - foldSlope) * stepSize.x;
+
     float w = sqrt(thickness * thickness +
-        1.6 * dot(stepSize, stepSize));
+        1.6 * max(dot(stepSize, stepSize), across * across));
 
     float3 result = float3(0.0, 0.0, 0.0);
 
@@ -513,7 +545,8 @@ float3 sampleCurtain(
         rays = lerp(0.5, rays, saturate(shapeA.w));
 
         // Ragged lower border.
-        float uu = u - (noise1D(x * 2.2 - t) - 0.5) * 0.14;
+        float uu = u - (noise1D(x * 2.2 - t) - 0.5) * 0.14 *
+            saturate(2.0 - abs(stepSize.x) * 2.2 * 6.0);
 
         // Bright rays reach higher than dim ones.
         float vertical =
@@ -595,7 +628,7 @@ float3 calculateAurora(float3 dir)
     [loop]
     for(int i = 0; i < AURORA_STEPS; i++)
     {
-        float u = -0.22 + (i + 0.5) * du;
+        float u = -0.22 + (i + rayOffset) * du;
         float2 p = slope * (1.0 + u * (topHeight - 1.0));
 
         float2 mp = p;
@@ -742,6 +775,9 @@ float4 auroraPS(
 
     selectPalette();
     selectShape();
+
+    rayOffset = 0.5 + (frac(52.9829189 *
+        frac(dot(vpos, float2(0.06711056, 0.00583715)))) - 0.5) * sampleJitter;
 
     float3 aurora = calculateAurora(direction);
 
