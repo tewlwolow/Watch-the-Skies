@@ -21,4 +21,11 @@ return mwse.loadConfig("Watch the Skies", {
     auroraFrequency = 100,
     auroraStrength = 100,
     auroraOutbursts = true,
+    meteors = true,
+    meteorFrequency = 100,
+    meteorShowerChance = 7,
+    meteorStrength = 100,
+    diamondDust = true,
+    diamondDustStrength = 100,
+    diamondDustPillar = 100,
 })

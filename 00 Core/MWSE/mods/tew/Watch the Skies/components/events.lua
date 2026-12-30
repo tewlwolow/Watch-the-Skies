@@ -331,5 +331,50 @@ events.services.auroras = {
 	end,
 }
 
+-- meteors
+events.services.meteors = {
+	init = function()
+		debugLog("Initialising meteors service...")
+		local svc = require("tew.Watch the Skies.services.meteors")
+		unregisterEvents(events.services.meteors)
+		svc.init()
+		registerEvents(events.services.meteors, {
+			{ event = tes3.event.enterFrame, func = svc.onEnterFrame },
+			{ event = tes3.event.loaded,     func = svc.onLoaded },
+		})
+		-- Enabled mid-game: `loaded` has already fired
+		if tes3.player then svc.onLoaded() end
+		debugLog("meteors service initialized.")
+	end,
+	stop = function()
+		debugLog("Stopping meteors service...")
+		unregisterEvents(events.services.meteors)
+		require("tew.Watch the Skies.services.meteors").stop()
+		debugLog("meteors service stopped.")
+	end,
+}
+
+-- diamondDust
+events.services.diamondDust = {
+	init = function()
+		debugLog("Initialising diamondDust service...")
+		local svc = require("tew.Watch the Skies.services.diamondDust")
+		unregisterEvents(events.services.diamondDust)
+		svc.init()
+		registerEvents(events.services.diamondDust, {
+			{ event = tes3.event.enterFrame, func = svc.onEnterFrame },
+			{ event = tes3.event.loaded,     func = svc.onLoaded },
+		})
+		-- Enabled mid-game: `loaded` has already fired
+		if tes3.player then svc.onLoaded() end
+		debugLog("diamondDust service initialized.")
+	end,
+	stop = function()
+		debugLog("Stopping diamondDust service...")
+		unregisterEvents(events.services.diamondDust)
+		require("tew.Watch the Skies.services.diamondDust").stop()
+		debugLog("diamondDust service stopped.")
+	end,
+}
 
 return events

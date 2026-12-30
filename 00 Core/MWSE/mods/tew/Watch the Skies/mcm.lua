@@ -33,6 +33,7 @@ Features:
 - Seasonal weather
 - Dynamic daylight hours
 - Particle & fog enhancements
+- Rainbows, auroras, meteors and diamond dust
 ]],
 }
 
@@ -186,6 +187,46 @@ mainPage:createYesNoButton {
     variable = registerVariable("auroraOutbursts"),
 }
 
+mainPage:createYesNoButton {
+    label = "Enable meteors?",
+    description = "Shooting stars and the occasional fireball on clear nights, with rare meteor showers.",
+    variable = registerVariable("meteors"),
+}
+mainPage:createSlider {
+    label = "Meteor frequency (%)",
+    description = "How often meteors appear, both on ordinary nights and during showers. 0 turns them off. Default: 100.",
+    min = 0, max = 300, step = 10, jump = 50,
+    variable = registerVariable("meteorFrequency"),
+}
+mainPage:createSlider {
+    label = "Meteor shower chance (%)",
+    description = "Chance that a given night has a meteor shower. Default: 7.",
+    min = 0, max = 100, step = 1, jump = 10,
+    variable = registerVariable("meteorShowerChance"),
+}
+mainPage:createSlider {
+    label = "Meteor brightness (%)",
+    description = "Makes meteors fainter or stronger. Default: 100.",
+    min = 50, max = 150, step = 5, jump = 10,
+    variable = registerVariable("meteorStrength"),
+}
+mainPage:createYesNoButton {
+    label = "Enable diamond dust?",
+    description = "Glinting ice crystals in the air in the cold regions of Solstheim.",
+    variable = registerVariable("diamondDust"),
+}
+mainPage:createSlider {
+    label = "Diamond dust brightness (%)",
+    description = "Makes the ice crystals fainter or stronger. Default: 100.",
+    min = 50, max = 200, step = 10, jump = 20,
+    variable = registerVariable("diamondDustStrength"),
+}
+mainPage:createSlider {
+    label = "Sun pillar brightness (%)",
+    description = "Brightness of the column of light at sunrise and sunset where there is diamond dust. 0 turns it off. Default: 100.",
+    min = 0, max = 200, step = 10, jump = 20,
+    variable = registerVariable("diamondDustPillar"),
+}
 
 -- onClose: start/stop only changed services + handle vanilla textures
 template.onClose = function()
