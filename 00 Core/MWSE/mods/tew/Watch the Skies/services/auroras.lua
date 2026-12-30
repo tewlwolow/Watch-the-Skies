@@ -27,6 +27,7 @@ local STORM_BOOST = 0.30
 local FORCE_AURORA = false
 local FORCE_LATITUDE = nil
 local FORCE_PALETTE = nil -- 0 to 9, see the list below
+local FORCE_FORM = nil -- 0 to 5, see the list below
 
 -- Colour palettes, one picked each night. A higher weight means more common,
 -- 0 disables a palette. The colours themselves are in the shader.
@@ -41,6 +42,17 @@ local PALETTES = {
     { index = 7, weight = 2 }, -- Telvanni spores
     { index = 8, weight = 1 }, -- Daedric shrine
     { index = 9, weight = 2 }, -- Strider dusk
+}
+
+-- Curtain shapes, one picked each night. storm is the weight used on
+-- storm nights. The shapes themselves are in the shader.
+local FORMS = {
+    { index = 0, weight = 2, storm = 0 }, -- Quiet arc
+    { index = 1, weight = 3, storm = 2 }, -- Drapery
+    { index = 2, weight = 2, storm = 3 }, -- Great swirl
+    { index = 3, weight = 2, storm = 2 }, -- Broken pillars
+    { index = 4, weight = 2, storm = 1 }, -- Twin bands
+    { index = 5, weight = 1, storm = 3 }, -- Crown
 }
 
 -- Movement speed, as a multiple of BASE_SPEED.
@@ -168,21 +180,21 @@ local function updateLatitude()
     return FORCE_LATITUDE or latitude
 end
 
-local function pickPalette()
+local function pickWeighted(list, key)
     local total = 0
-    for _, palette in ipairs(PALETTES) do
-        total = total + palette.weight
+    for _, entry in ipairs(list) do
+        total = total + entry[key]
     end
 
     local roll = math.random() * total
-    for _, palette in ipairs(PALETTES) do
-        roll = roll - palette.weight
+    for _, entry in ipairs(list) do
+        roll = roll - entry[key]
         if roll < 0 then
-            return palette.index
+            return entry.index
         end
     end
 
-    return 0
+    return list[1].index
 end
 
 -- One set of dice per night (noon to noon), stored in the save.
@@ -199,14 +211,22 @@ local function getNight()
         saved.power = lerp(0.75, 1.15, math.random())
         saved.storm = math.random() < STORM_CHANCE
         saved.palette = nil
+        saved.form = nil
         debugLog(string.format("Auroras: new night, roll %.2f, power %.2f, storm %s.",
             saved.roll, saved.power, tostring(saved.storm)))
     end
 
     -- Also covers nights saved before palettes existed.
     if not saved.palette then
-        saved.palette = pickPalette()
+        saved.palette = pickWeighted(PALETTES, "weight")
         debugLog("Auroras: palette " .. saved.palette .. ".")
+    end
+
+    -- Also covers nights saved before shapes existed.
+    if not saved.form then
+        saved.form = pickWeighted(FORMS, saved.storm and "storm" or "weight")
+        saved.seed = math.random(0, 999)
+        debugLog(string.format("Auroras: form %d, seed %d.", saved.form, saved.seed))
     end
 
     return saved
@@ -235,6 +255,8 @@ local function updateTargets()
 
     -- Set directly: fading between indices would flash other palettes.
     setShaderVariable("auroraPaletteIndex", FORCE_PALETTE or night.palette)
+    setShaderVariable("auroraForm", FORCE_FORM or night.form)
+    setShaderVariable("auroraSeed", night.seed)
 
     if night.storm then
         lat = math.min(1.0, lat + STORM_BOOST)

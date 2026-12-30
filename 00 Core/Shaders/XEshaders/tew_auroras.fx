@@ -39,6 +39,10 @@ float auroraRedShift = 0.0;   // red upper glow of distant aurora
 float auroraPhase = 0.0;      // extra animation time
 float auroraPaletteIndex = 0.0; // 0 to 9, see selectPalette
 
+// Shape of tonight's display, set from Lua.
+float auroraForm = 1.0;   // 0 to 5, see selectShape
+float auroraSeed = 0.0;   // 0 to 999
+
 texture lastshader;
 texture depthframe;
 
@@ -385,6 +389,65 @@ float3 auroraRamp(float u)
 }
 
 // ------------------------------------------------------------
+// Shape of the display
+// ------------------------------------------------------------
+
+static float4 shapeA; // fold, bow, thickness, rays
+static float4 shapeB; // gaps, ray falloff, main offset, swirl
+static float4 shapeC; // heading cos, heading sin, noise shift, swirl x
+
+void selectShape()
+{
+    if(auroraForm < 0.5)        // Quiet arc: smooth, bowed, soft
+    {
+        shapeA = float4(0.30, 0.16, 1.60, 0.30);
+        shapeB = float4(0.10, 1.50, 1.00, 0.0);
+    }
+    else if(auroraForm < 1.5)   // Drapery: the original look
+    {
+        shapeA = float4(1.00, 0.02, 1.00, 1.00);
+        shapeB = float4(1.00, 1.00, 1.00, 0.0);
+    }
+    else if(auroraForm < 2.5)   // Great swirl
+    {
+        shapeA = float4(0.45, 0.00, 1.10, 0.90);
+        shapeB = float4(0.40, 1.00, 1.00, 3.2);
+    }
+    else if(auroraForm < 3.5)   // Broken pillars: tall, separate rays
+    {
+        shapeA = float4(0.60, 0.04, 1.40, 1.30);
+        shapeB = float4(1.25, 0.50, 1.00, 0.0);
+    }
+    else if(auroraForm < 4.5)   // Twin bands: thin, close together
+    {
+        shapeA = float4(0.65, 0.09, 0.65, 0.70);
+        shapeB = float4(0.35, 1.35, 1.00, 0.0);
+    }
+    else                        // Crown: folds almost overhead
+    {
+        shapeA = float4(1.50, 0.00, 1.10, 1.15);
+        shapeB = float4(0.80, 0.75, 0.30, 0.0);
+    }
+
+    float k = auroraSeed + 1.0;
+
+    // Nightly jitter, so two nights of one form still differ.
+    shapeA.x *= lerp(0.75, 1.30, hash11(k * 3.1));
+    shapeA.y *= hash11(k * 5.7) < 0.5 ? -1.0 : 1.0;
+    shapeB.w *= hash11(k * 7.9) < 0.5 ? -1.0 : 1.0;
+
+    // Heading: up to about 40 degrees either side of east-west.
+    float heading = (hash11(k * 11.3) - 0.5) * 1.4;
+    shapeC = float4(cos(heading), sin(heading),
+        auroraSeed * 0.373, (hash11(k * 13.7) - 0.5) * 2.0);
+}
+
+float2 turn(float2 v, float c, float s)
+{
+    return float2(c * v.x - s * v.y, s * v.x + c * v.y);
+}
+
+// ------------------------------------------------------------
 // One curtain, sampled at one point of the view ray
 //
 // p        horizontal position in the aurora layer
@@ -400,13 +463,15 @@ float3 sampleCurtain(
     float t,
     float2 stepSize)
 {
-    float x = p.x + seed * 7.3;
+    float x = p.x + seed * 7.3 + shapeC.z;
+    float thickness = curtainThickness * shapeA.z;
+    float distortion = auroraDistortion * shapeA.x;
     float fs = curtainFrequency / 5.0;
 
     // Large folds, smaller folds, fine ripples.
     float fold =
-        (noise1D(x * 0.55 * fs + t * 0.35 + seed) - 0.5) * 1.5 * auroraDistortion +
-        (noise1D(x * 1.60 * fs - t * 0.60 + seed * 3.0) - 0.5) * 0.55 * auroraDistortion +
+        (noise1D(x * 0.55 * fs + t * 0.35 + seed) - 0.5) * 1.5 * distortion +
+        (noise1D(x * 1.60 * fs - t * 0.60 + seed * 3.0) - 0.5) * 0.55 * distortion +
         (noise1D(x * 4.50 + t * 1.10) - 0.5) * 0.11 *
             saturate(2.0 - abs(stepSize.x) * 4.5 * 6.0);
 
@@ -414,10 +479,13 @@ float3 sampleCurtain(
     float twist = auroraWeirdness * 0.07 *
         sin(x * 5.0 + u * 6.0 - t * 5.0 + seed);
 
-    float d = p.y - offset - fold - twist;
+    // Bend the whole curtain into an arc.
+    float bow = shapeA.y * min(p.x * p.x, 16.0);
+
+    float d = p.y - offset - fold - twist + bow;
     // Never thinner than the gap between ray march samples,
     // otherwise the samples show up as bands or grain.
-    float w = sqrt(curtainThickness * curtainThickness +
+    float w = sqrt(thickness * thickness +
         1.6 * dot(stepSize, stepSize));
 
     float3 result = float3(0.0, 0.0, 0.0);
@@ -426,7 +494,7 @@ float3 sampleCurtain(
     [branch]
     if(abs(d) < w * 10.0)
     {
-        float sheet = (curtainThickness / w) *
+        float sheet = (thickness / w) *
             (exp(-d * d / (w * w)) +
              0.10 * exp(-d * d / (w * w * 14.0)));
 
@@ -441,6 +509,8 @@ float3 sampleCurtain(
             (noise1D(rx * 23.0 - t * 2.5) - 0.5) * 0.35 * fine;
 
         rays = smoothstep(0.25, 0.80, rays);
+        // Smooth forms also get an even upper edge.
+        rays = lerp(0.5, rays, saturate(shapeA.w));
 
         // Ragged lower border.
         float uu = u - (noise1D(x * 2.2 - t) - 0.5) * 0.14;
@@ -448,15 +518,15 @@ float3 sampleCurtain(
         // Bright rays reach higher than dim ones.
         float vertical =
             smoothstep(0.0, 0.07, uu) *
-            exp(-max(uu, 0.0) * lerp(4.5, 1.5, rays));
+            exp(-max(uu, 0.0) * lerp(4.5, 1.5, rays) * shapeB.y);
 
-        float rayAmount = saturate(filamentStrength * 2.8);
+        float rayAmount = saturate(filamentStrength * 2.8 * shapeA.w);
         float brightness = lerp(1.0, 0.15 + 1.7 * rays, rayAmount);
 
         // Bright stretches and near-empty gaps along the curtain.
-        float patches = 0.20 + 1.05 *
+        float patches = max(0.0, lerp(1.0, 0.20 + 1.05 *
             smoothstep(0.28, 0.72,
-                noise1D(x * 0.8 - t * 0.8 + seed * 11.0));
+                noise1D(x * 0.8 - t * 0.8 + seed * 11.0)), shapeB.x));
 
         // Pulses that crawl upward.
         float crawl = 1.0 + auroraWeirdness * 0.8 *
@@ -503,7 +573,18 @@ float3 calculateAurora(float3 dir)
     float southStrength = backStrength * 0.6 *
         smoothstep(0.60, 0.95, auroraAmount);
 
-    float2 slope = dir.xy / max(dir.z, 0.06);
+    // Turning the view ray turns the whole display.
+    float2 slope = turn(dir.xy / max(dir.z, 0.06), shapeC.x, shapeC.y);
+
+    // Distant aurora never comes overhead.
+    float mainOffset = mainDistance * lerp(1.0, shapeB.z, auroraAmount);
+
+    // Twin bands pull the far curtain in close to the main one.
+    bool twin = auroraForm > 3.5 && auroraForm < 4.5;
+    float farOffset = mainDistance * (twin ? 1.35 : 1.9);
+    farStrength *= twin ? 1.6 : 1.0;
+
+    float2 swirlCentre = float2(shapeC.w, mainOffset);
 
     float du = 1.32 / AURORA_STEPS;
     // Horizontal distance covered by one sample step.
@@ -517,10 +598,25 @@ float3 calculateAurora(float3 dir)
         float u = -0.22 + (i + 0.5) * du;
         float2 p = slope * (1.0 + u * (topHeight - 1.0));
 
-        float3 c = sampleCurtain(p, u, mainDistance, 0.0, t, stepSize) * mainStrength;
+        float2 mp = p;
+        float2 ms = stepSize;
+
+        // Wind the main curtain into a spiral around one point.
+        [branch]
+        if(shapeB.w != 0.0)
+        {
+            float2 r = p - swirlCentre;
+            float a = shapeB.w * exp(-dot(r, r) * 0.8);
+            float ca = cos(a);
+            float sa = sin(a);
+            mp = swirlCentre + turn(r, ca, sa);
+            ms = turn(stepSize, ca, sa) * (1.0 + abs(a) * 0.5);
+        }
+
+        float3 c = sampleCurtain(mp, u, mainOffset, 0.0, t, ms) * mainStrength;
 
         // Far curtain, low in the north.
-        c += sampleCurtain(p, u, mainDistance * 1.9, 4.0, t2, stepSize) * farStrength;
+        c += sampleCurtain(p, u, farOffset, 4.0, t2, stepSize) * farStrength;
 
         // Faint curtain past the zenith, to the south.
         [branch]
@@ -645,6 +741,7 @@ float4 auroraPS(
     }
 
     selectPalette();
+    selectShape();
 
     float3 aurora = calculateAurora(direction);
 
