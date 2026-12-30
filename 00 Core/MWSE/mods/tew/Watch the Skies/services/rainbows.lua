@@ -3,6 +3,7 @@ local rainbows = {}
 local common = require("tew.Watch the Skies.components.common")
 local config = require("tew.Watch the Skies.config")
 local debugLog = common.debugLog
+local shaderError = require("tew.Watch the Skies.components.shaderError")
 local persistence = require("tew.Watch the Skies.components.persistence")
 
 local RAINBOW_SHADER = "tew_rainbows" -- the only rainbow shader
@@ -217,12 +218,17 @@ end
 
 local function getShader(shaderName)
     if not mge or not mge.shaders then
+        shaderError.report(shaderName)
         return nil
     end
 
     if not shaders[shaderName] then
         shaders[shaderName] = mge.shaders.find({ name = shaderName })
             or mge.shaders.load({ name = shaderName })
+    end
+
+    if not shaders[shaderName] then
+        shaderError.report(shaderName)
     end
 
     return shaders[shaderName]

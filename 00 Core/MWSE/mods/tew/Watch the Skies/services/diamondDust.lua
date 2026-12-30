@@ -3,6 +3,7 @@ local diamondDust = {}
 local common = require("tew.Watch the Skies.components.common")
 local config = require("tew.Watch the Skies.config")
 local debugLog = common.debugLog
+local shaderError = require("tew.Watch the Skies.components.shaderError")
 
 local SHADER_NAME = "tew_diamonddust"
 
@@ -34,11 +35,16 @@ end
 
 local function getShader()
     if not mge or not mge.shaders then
+        shaderError.report(SHADER_NAME)
         return nil
     end
     if not shader then
         shader = mge.shaders.find({ name = SHADER_NAME })
             or mge.shaders.load({ name = SHADER_NAME })
+    end
+
+    if not shader then
+        shaderError.report(SHADER_NAME)
     end
     return shader
 end
