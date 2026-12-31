@@ -4,6 +4,7 @@ local metadata = toml.loadMetadata("Watch the Skies")
 local events = require("tew.Watch the Skies.components.events") -- contains services table
 local common = require("tew.Watch the Skies.components.common")
 local debugLog = common.debugLog
+local defaults = require("tew.Watch the Skies.defaults")
 
 -- helper to register variables
 local function registerVariable(id)
@@ -18,6 +19,35 @@ local template = mwse.mcm.createTemplate {
     name = metadata.package.name,
     headerImagePath = "\\Textures\\tew\\Watch the Skies\\WtS_logo.tga",
 }
+
+-- Copies the given defaults into config, or all of them if keys is nil.
+local function resetToDefaults(keys)
+    for key, value in pairs(defaults) do
+        if not keys or table.find(keys, key) then
+            config[key] = type(value) == "table" and table.deepcopy(value) or value
+        end
+    end
+    -- Redraw the open page so it shows the new values
+    template:clickTab(template.currentPage)
+end
+
+local function createResetButton(page, name, keys)
+    page:createButton {
+        buttonText = "Reset " .. name,
+        description = "Restores the default values for " .. name .. ".",
+        callback = function()
+            tes3.messageBox {
+                message = "Reset " .. name .. " to defaults?",
+                buttons = { "Yes", "No" },
+                callback = function(e)
+                    if e.button == 0 then
+                        resetToDefaults(keys)
+                    end
+                end,
+            }
+        end,
+    }
+end
 
 -- Region selector tab. Lists every loaded region, including modded ones.
 local function createRegionPage(args)
@@ -79,6 +109,7 @@ generalPage:createYesNoButton {
     restartRequired = true,
 }
 
+createResetButton(generalPage, "all settings", nil)
 -- =========================
 -- Sky & Clouds
 -- =========================
@@ -102,6 +133,7 @@ skyPage:createYesNoButton {
     description = "Uses a three-tiered system (light, medium, heavy) for rainy weather type based on max particles. Interops with AURA.\nVariable rain is dependent on sky texture randomisation option and will not work otherwise.\n\n!!! WARNING !!! This will temporarily overwrite your Weather Adjuster preset. Do not save the preset unless this option is off.",
     variable = registerVariable("variableRain"),
 }
+createResetButton(skyPage, "sky textures", { "skyTexture", "useVanillaSkyTextures", "variableRain" })
 skyPage:createCategory { label = "Cloud speed:" }
 skyPage:createYesNoButton {
     label = "Enable randomised clouds speed?",
@@ -118,6 +150,7 @@ skyPage:createDropdown {
     variable = registerVariable("cloudSpeedMode"),
 }
 
+createResetButton(skyPage, "cloud speed", { "cloudSpeed", "cloudSpeedMode" })
 -- =========================
 -- Weather Dynamics
 -- =========================
@@ -147,6 +180,7 @@ weatherPage:createYesNoButton {
     variable = registerVariable("seasonalDaytime"),
 }
 
+createResetButton(weatherPage, "weather dynamics", { "dynamicWeatherChanges", "interiorTransitions", "seasonalWeather", "seasonalDaytime" })
 -- =========================
 -- Particles & Fog
 -- =========================
@@ -171,6 +205,7 @@ particlePage:createYesNoButton {
     variable = registerVariable("variableFog"),
 }
 
+createResetButton(particlePage, "particles & fog", { "particleAmount", "particleMesh", "variableFog" })
 -- =========================
 -- Atmosphere
 -- =========================
@@ -202,6 +237,7 @@ atmospherePage:createSlider {
     min = 0, max = 100, step = 5, jump = 10,
     variable = registerVariable("rainbowUnusualChance"),
 }
+createResetButton(atmospherePage, "rainbows", { "rainbows", "rainbowDuration", "rainbowStrength", "rainbowUnusualChance", "ashRainbowRegions" })
 atmospherePage:createCategory { label = "Auroras:" }
 atmospherePage:createYesNoButton {
     label = "Enable auroras?",
@@ -225,6 +261,7 @@ atmospherePage:createYesNoButton {
     description = "Occasional surges of faster, brighter movement in northern auroras.",
     variable = registerVariable("auroraOutbursts"),
 }
+createResetButton(atmospherePage, "auroras", { "auroras", "auroraFrequency", "auroraStrength", "auroraOutbursts" })
 atmospherePage:createCategory { label = "Meteors:" }
 atmospherePage:createYesNoButton {
     label = "Enable meteors?",
@@ -255,6 +292,7 @@ atmospherePage:createSlider {
     min = 0, max = 100, step = 1, jump = 10,
     variable = registerVariable("meteorMagicChance"),
 }
+createResetButton(atmospherePage, "meteors", { "meteors", "meteorFrequency", "meteorShowerChance", "meteorStrength", "meteorMagicChance" })
 atmospherePage:createCategory { label = "Diamond dust:" }
 atmospherePage:createYesNoButton {
     label = "Enable diamond dust?",
@@ -274,6 +312,7 @@ atmospherePage:createSlider {
     variable = registerVariable("diamondDustPillar"),
 }
 
+createResetButton(atmospherePage, "diamond dust", { "diamondDust", "diamondDustStrength", "diamondDustPillar", "diamondDustRegions" })
 createRegionPage {
     id = "diamondDustRegions",
     label = "Dust Regions",
