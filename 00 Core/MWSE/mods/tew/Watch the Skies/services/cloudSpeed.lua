@@ -37,7 +37,7 @@ local cloudSpeedData = {
 	},
 	[6] = {
 		160, 180, 200, 230, 260, 300,
-		360, 380, 450, 500,
+		360, 380,
 	},
 	[7] = {
 		600, 700, 800, 900, 1000, 1200, 1500,
@@ -100,7 +100,6 @@ function cloudSpeed.randomise(includeCurrent)
 	if not (saved and WtC and WtC.currentWeather) then return end
 	local currentWeatherIndex = WtC.currentWeather.index
 	for i, w in pairs(WtC.weathers) do
-		-- TODO: check for off-by-one. weather.index looks 0-based, this loop index is 1-based.
 		if not includeCurrent and i == currentWeatherIndex then goto continue end
 		local cloudSpeedDataForWeather = cloudSpeedData[i]
 		if cloudSpeedDataForWeather then

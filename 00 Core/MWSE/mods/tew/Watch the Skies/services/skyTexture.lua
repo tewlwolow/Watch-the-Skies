@@ -142,7 +142,6 @@ function skyTexture.randomise(includeCurrent)
 	if util.isBlockedTamrielWeather(current.name) then return end
 
 	for index, weather in ipairs(WtC.weathers) do
-		-- TODO: check for off-by-one. weather.index looks 0-based, this loop index is 1-based.
 		if includeCurrent or current.index ~= index then
 			local list = textureListFor(index, weather) or {}
 			if #list > 0 then
