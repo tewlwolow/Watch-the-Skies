@@ -268,7 +268,7 @@ float4 meteorPS(float2 tex : TEXCOORD0) : COLOR0
 
                 float3 side = cross(start, travel);
 
-                float reach = lerp(0.18, 0.50, hash11(id + 23.1)) *
+                float reach = lerp(0.15, 0.42, hash11(id + 23.1)) *
                     (1.0 + big * 0.6) *
                     (1.0 + slowBurn * 0.35);
 
@@ -286,7 +286,7 @@ float4 meteorPS(float2 tex : TEXCOORD0) : COLOR0
                 knee = lerp(knee, float2(0.65, 0.48), shard);
 
                 float headAlong =
-                    endAlong * posAt(saturate(age / TRAVEL), knee);
+                    endAlong * posAt(age / TRAVEL, knee);
 
                 float3 head =
                     start * cos(headAlong) + travel * sin(headAlong);
