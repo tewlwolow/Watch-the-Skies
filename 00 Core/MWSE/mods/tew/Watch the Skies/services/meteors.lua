@@ -127,7 +127,7 @@ function meteors.onLoaded()
     shader.enabled = true
 end
 
-function meteors.onEnterFrame(e)
+function meteors.onSimulate(e)
     if not tes3.player or not shader then return end
     timer = timer + e.delta
     if timer >= 1.0 then

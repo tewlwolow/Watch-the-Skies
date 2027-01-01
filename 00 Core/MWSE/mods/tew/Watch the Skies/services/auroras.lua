@@ -352,7 +352,7 @@ local function apply(blend)
     end
 end
 
-local function onEnterFrame(e)
+local function onSimulate(e)
     if not tes3.player then
         return
     end
@@ -410,8 +410,8 @@ function auroras.init()
 
     setShaderVariable("auroraSpeed", BASE_SPEED)
 
-    if not event.isRegistered("enterFrame", onEnterFrame) then
-        event.register("enterFrame", onEnterFrame)
+    if not event.isRegistered("simulate", onSimulate) then
+        event.register("simulate", onSimulate)
     end
 
     auroras.update()
@@ -440,8 +440,8 @@ function auroras.onLoaded()
 end
 
 function auroras.stop()
-    if event.isRegistered("enterFrame", onEnterFrame) then
-        event.unregister("enterFrame", onEnterFrame)
+    if event.isRegistered("simulate", onSimulate) then
+        event.unregister("simulate", onSimulate)
     end
 
     if shader then

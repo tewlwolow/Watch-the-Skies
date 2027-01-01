@@ -123,7 +123,7 @@ function diamondDust.onLoaded()
     apply()
 end
 
-function diamondDust.onEnterFrame(e)
+function diamondDust.onSimulate(e)
     if not tes3.player or not shader then return end
     timer = timer + e.delta
     if timer >= 1.0 then

@@ -48,7 +48,7 @@ local function invalidateTransition()
 	transitionGeneration = transitionGeneration + 1
 
 	event.unregister(
-		tes3.event.enterFrame,
+		tes3.event.simulate,
 		particleMesh.processSwapQueue
 	)
 
@@ -322,7 +322,7 @@ local BATCH_SIZE = 20
 function particleMesh.processSwapQueue()
 	if swapIndex > #swapQueue then
 		event.unregister(
-			tes3.event.enterFrame,
+			tes3.event.simulate,
 			particleMesh.processSwapQueue
 		)
 		return
@@ -346,7 +346,7 @@ function particleMesh.processSwapQueue()
 		end
 
 		event.unregister(
-			tes3.event.enterFrame,
+			tes3.event.simulate,
 			particleMesh.processSwapQueue
 		)
 
@@ -407,7 +407,7 @@ function particleMesh.changeParticleMesh(particleType, restore)
 	end
 
 	event.register(
-		tes3.event.enterFrame,
+		tes3.event.simulate,
 		particleMesh.processSwapQueue
 	)
 

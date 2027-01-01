@@ -32,8 +32,8 @@ events.services.particleMesh = {
 			{ event = tes3.event.weatherTransitionStarted,  func = particleMesh.particleMeshChecker, opts = { priority = -250 } },
 			{ event = tes3.event.weatherTransitionFinished, func = particleMesh.particleMeshChecker, opts = { priority = -250 } },
 			{ event = tes3.event.weatherChangedImmediate,   func = particleMesh.particleMeshChecker, opts = { priority = -250 } },
-			{ event = tes3.event.loaded,                    func = particleMesh.onLoaded, opts = { priority = -250 } },
-			{ event = tes3.event.enterFrame,                func = particleMesh.reColourParticleMesh },
+			{ event = tes3.event.loaded,                    func = particleMesh.onLoaded,            opts = { priority = -250 } },
+			{ event = tes3.event.simulate,                  func = particleMesh.reColourParticleMesh },
 		})
 		if tes3.player then particleMesh.onLoaded() end
 		debugLog("particleMesh service initialized.")
@@ -339,8 +339,8 @@ events.services.meteors = {
 		unregisterEvents(events.services.meteors)
 		svc.init()
 		registerEvents(events.services.meteors, {
-			{ event = tes3.event.enterFrame, func = svc.onEnterFrame },
-			{ event = tes3.event.loaded,     func = svc.onLoaded },
+			{ event = tes3.event.simulate, func = svc.onSimulate },
+			{ event = tes3.event.loaded,   func = svc.onLoaded },
 		})
 		-- Enabled mid-game: `loaded` has already fired
 		if tes3.player then svc.onLoaded() end
@@ -362,8 +362,8 @@ events.services.diamondDust = {
 		unregisterEvents(events.services.diamondDust)
 		svc.init()
 		registerEvents(events.services.diamondDust, {
-			{ event = tes3.event.enterFrame, func = svc.onEnterFrame },
-			{ event = tes3.event.loaded,     func = svc.onLoaded },
+			{ event = tes3.event.simulate, func = svc.onSimulate },
+			{ event = tes3.event.loaded,   func = svc.onLoaded },
 		})
 		-- Enabled mid-game: `loaded` has already fired
 		if tes3.player then svc.onLoaded() end

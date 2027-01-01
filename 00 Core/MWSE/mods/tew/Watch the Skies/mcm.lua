@@ -180,7 +180,8 @@ weatherPage:createYesNoButton {
     variable = registerVariable("seasonalDaytime"),
 }
 
-createResetButton(weatherPage, "weather dynamics", { "dynamicWeatherChanges", "interiorTransitions", "seasonalWeather", "seasonalDaytime" })
+createResetButton(weatherPage, "weather dynamics",
+    { "dynamicWeatherChanges", "interiorTransitions", "seasonalWeather", "seasonalDaytime" })
 -- =========================
 -- Particles & Fog
 -- =========================
@@ -237,7 +238,8 @@ atmospherePage:createSlider {
     min = 0, max = 100, step = 5, jump = 10,
     variable = registerVariable("rainbowUnusualChance"),
 }
-createResetButton(atmospherePage, "rainbows", { "rainbows", "rainbowDuration", "rainbowStrength", "rainbowUnusualChance", "ashRainbowRegions" })
+createResetButton(atmospherePage, "rainbows",
+    { "rainbows", "rainbowDuration", "rainbowStrength", "rainbowUnusualChance", "ashRainbowRegions" })
 atmospherePage:createCategory { label = "Auroras:" }
 atmospherePage:createYesNoButton {
     label = "Enable auroras?",
@@ -292,7 +294,8 @@ atmospherePage:createSlider {
     min = 0, max = 100, step = 1, jump = 10,
     variable = registerVariable("meteorMagicChance"),
 }
-createResetButton(atmospherePage, "meteors", { "meteors", "meteorFrequency", "meteorShowerChance", "meteorStrength", "meteorMagicChance" })
+createResetButton(atmospherePage, "meteors",
+    { "meteors", "meteorFrequency", "meteorShowerChance", "meteorStrength", "meteorMagicChance" })
 atmospherePage:createCategory { label = "Diamond dust:" }
 atmospherePage:createYesNoButton {
     label = "Enable diamond dust?",
@@ -312,7 +315,8 @@ atmospherePage:createSlider {
     variable = registerVariable("diamondDustPillar"),
 }
 
-createResetButton(atmospherePage, "diamond dust", { "diamondDust", "diamondDustStrength", "diamondDustPillar", "diamondDustRegions" })
+createResetButton(atmospherePage, "diamond dust",
+    { "diamondDust", "diamondDustStrength", "diamondDustPillar", "diamondDustRegions" })
 createRegionPage {
     id = "diamondDustRegions",
     label = "Dust Regions",
