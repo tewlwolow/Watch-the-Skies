@@ -16,6 +16,8 @@ local particleAmount = {}
 
 local common = require("tew.Watch the Skies.components.common")
 local debugLog = common.debugLog
+local persistence = require("tew.Watch the Skies.components.persistence")
+local randomiseTimer
 local WtC = tes3.worldController.weatherController
 
 --------------------------------------------------------------------------------------
@@ -111,16 +113,23 @@ function particleAmount.init()
 	WtC.weathers[5].particleRadius = 1200
 	WtC.weathers[6].particleRadius = 1200
 	WtC.weathers[9].particleRadius = 1600
-	particleAmount.randomise()
 end
 
 function particleAmount.randomise()
+	local saved = persistence.get("particleAmount")
+	if not saved or not WtC or not WtC.currentWeather or WtC.nextWeather then return end
 	local currentWeatherIndex = WtC.currentWeather.index
-	if WtC.nextWeather then return end
 
 	for weather, values in pairs(particleAmountData) do
 		if (currentWeatherIndex + 1 ~= weather) then
 			WtC.weathers[weather].maxParticles = table.choice(values)
+		end
+	end
+
+	for _, index in ipairs(allowedIndexes) do
+		local weather = WtC.weathers[index]
+		if weather then
+			saved[weather.name] = weather.maxParticles
 		end
 	end
 
@@ -133,11 +142,32 @@ function particleAmount.randomise()
 	event.trigger("WtS:maxParticlesChanged")
 end
 
-function particleAmount.startTimer()
-	particleAmount.randomise()
-	timer.start {
+function particleAmount.apply()
+	local saved = persistence.get("particleAmount")
+	if not (saved and WtC) then return end
+	for _, index in ipairs(allowedIndexes) do
+		local weather = WtC.weathers[index]
+		if weather then
+			weather.maxParticles = saved[weather.name] or weather.maxParticles
+		end
+	end
+	-- AURA interop
+	event.trigger("WtS:maxParticlesChanged")
+end
+
+function particleAmount.stopTimer()
+	if randomiseTimer then
+		randomiseTimer:cancel()
+		randomiseTimer = nil
+	end
+end
+
+function particleAmount.onLoaded()
+	persistence.sync("particleAmount", particleAmount)
+	particleAmount.stopTimer()
+	randomiseTimer = timer.start {
 		duration = common.centralTimerDuration,
-		callback = particleAmount.randomise,
+		callback = function() particleAmount.randomise() end,
 		iterations = -1,
 		type = timer.game,
 	}

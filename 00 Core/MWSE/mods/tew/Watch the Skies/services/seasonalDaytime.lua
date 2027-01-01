@@ -5,6 +5,7 @@ local seasonalDaytime = {}
 local common = require("tew.Watch the Skies.components.common")
 local debugLog = common.debugLog
 local WtC = tes3.worldController.weatherController
+local randomiseTimer
 
 --------------------------------------------------------------------------------------
 
@@ -125,9 +126,17 @@ function seasonalDaytime.calculate()
 	end
 end
 
+function seasonalDaytime.stopTimer()
+	if randomiseTimer then
+		randomiseTimer:cancel()
+		randomiseTimer = nil
+	end
+end
+
 function seasonalDaytime.startTimer()
+	seasonalDaytime.stopTimer()
 	seasonalDaytime.calculate()
-	timer.start {
+	randomiseTimer = timer.start {
 		duration = common.centralTimerDuration,
 		callback = seasonalDaytime.calculate,
 		iterations = -1,

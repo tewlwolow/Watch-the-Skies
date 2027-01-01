@@ -3,6 +3,8 @@ local auroras = {}
 local common = require("tew.Watch the Skies.components.common")
 local config = require("tew.Watch the Skies.config")
 local debugLog = common.debugLog
+local shaderError = require("tew.Watch the Skies.components.shaderError")
+local persistence = require("tew.Watch the Skies.components.persistence")
 
 local SHADER_NAME = "tew_auroras"
 
@@ -26,6 +28,7 @@ local STORM_BOOST = 0.30
 local FORCE_AURORA = false
 local FORCE_LATITUDE = nil
 local FORCE_PALETTE = nil -- 0 to 9, see the list below
+local FORCE_FORM = nil    -- 0 to 5, see the list below
 
 -- Colour palettes, one picked each night. A higher weight means more common,
 -- 0 disables a palette. The colours themselves are in the shader.
@@ -41,6 +44,22 @@ local PALETTES = {
     { index = 8, weight = 1 }, -- Daedric shrine
     { index = 9, weight = 2 }, -- Strider dusk
 }
+
+-- Curtain shapes. Each night moves through three of them. The columns are
+-- weights for the evening, the middle of the night, a storm's middle of the
+-- night, and the morning. The shapes themselves are in the shader.
+local FORMS = {
+    { index = 0, early = 4, weight = 1, storm = 0, late = 2 }, -- Quiet arc
+    { index = 1, early = 2, weight = 3, storm = 2, late = 1 }, -- Drapery
+    { index = 2, early = 0, weight = 2, storm = 3, late = 0 }, -- Great swirl
+    { index = 3, early = 0, weight = 1, storm = 1, late = 4 }, -- Broken pillars
+    { index = 4, early = 2, weight = 2, storm = 1, late = 1 }, -- Twin bands
+    { index = 5, early = 0, weight = 1, storm = 3, late = 0 }, -- Crown
+}
+
+-- When the changes happen, as fractions of the night.
+local FIRST_CHANGE = { 0.15, 0.35 }
+local SECOND_CHANGE = { 0.65, 0.85 }
 
 -- Movement speed, as a multiple of BASE_SPEED.
 local CALM_SPEED_SOUTH = 0.55
@@ -104,12 +123,17 @@ end
 
 local function getShader()
     if not mge or not mge.shaders then
+        shaderError.report(SHADER_NAME)
         return nil
     end
 
     if not shader then
         shader = mge.shaders.find({ name = SHADER_NAME })
             or mge.shaders.load({ name = SHADER_NAME })
+    end
+
+    if not shader then
+        shaderError.report(SHADER_NAME)
     end
 
     if shader then
@@ -167,47 +191,60 @@ local function updateLatitude()
     return FORCE_LATITUDE or latitude
 end
 
-local function pickPalette()
+local function pickWeighted(list, key)
     local total = 0
-    for _, palette in ipairs(PALETTES) do
-        total = total + palette.weight
+    for _, entry in ipairs(list) do
+        total = total + entry[key]
     end
 
     local roll = math.random() * total
-    for _, palette in ipairs(PALETTES) do
-        roll = roll - palette.weight
+    for _, entry in ipairs(list) do
+        roll = roll - entry[key]
         if roll < 0 then
-            return palette.index
+            return entry.index
         end
     end
 
-    return 0
+    return list[1].index
 end
 
 -- One set of dice per night (noon to noon), stored in the save.
 local function getNight()
     local wc = tes3.worldController
+    if not wc then return nil end
     local night = math.floor((wc.daysPassed.value * 24 + wc.hour.value - 12) / 24)
-    local data = tes3.player.data
+    local saved = persistence.get("auroras")
+    if not saved then return nil end
 
-    if not data.tewAurora or data.tewAurora.night ~= night then
-        data.tewAurora = {
-            night = night,
-            roll = math.random(),
-            power = lerp(0.75, 1.15, math.random()),
-            storm = math.random() < STORM_CHANCE,
-        }
+    if saved.night ~= night then
+        saved.night = night
+        saved.roll = math.random()
+        saved.power = lerp(0.75, 1.15, math.random())
+        saved.storm = math.random() < STORM_CHANCE
+        saved.palette = nil
+        saved.form = nil
+        saved.earlyForm = nil
         debugLog(string.format("Auroras: new night, roll %.2f, power %.2f, storm %s.",
-            data.tewAurora.roll, data.tewAurora.power, tostring(data.tewAurora.storm)))
+            saved.roll, saved.power, tostring(saved.storm)))
     end
 
     -- Also covers nights saved before palettes existed.
-    if not data.tewAurora.palette then
-        data.tewAurora.palette = pickPalette()
-        debugLog("Auroras: palette " .. data.tewAurora.palette .. ".")
+    if not saved.palette then
+        saved.palette = pickWeighted(PALETTES, "weight")
+        debugLog("Auroras: palette " .. saved.palette .. ".")
     end
 
-    return data.tewAurora
+    -- Also covers nights saved before shapes existed or could change.
+    if not saved.earlyForm then
+        saved.form = saved.form or pickWeighted(FORMS, saved.storm and "storm" or "weight")
+        saved.earlyForm = pickWeighted(FORMS, "early")
+        saved.lateForm = pickWeighted(FORMS, "late")
+        saved.seed = saved.seed or math.random(0, 999)
+        debugLog(string.format("Auroras: forms %d, %d, %d, seed %d.",
+            saved.earlyForm, saved.form, saved.lateForm, saved.seed))
+    end
+
+    return saved
 end
 
 -- 0 in daylight, 1 at night, with a one hour fade at each end.
@@ -220,18 +257,42 @@ local function getNightFactor()
     local elapsed = (wc.hour.value - nightStart) % 24
 
     if elapsed >= nightLength then
-        return 0.0
+        return 0.0, 0.0
     end
 
-    return clamp(math.min(elapsed, nightLength - elapsed), 0.0, 1.0)
+    return clamp(math.min(elapsed, nightLength - elapsed), 0.0, 1.0),
+        elapsed / nightLength
+end
+
+local function smoothRange(range, value)
+    local t = clamp((value - range[1]) / (range[2] - range[1]), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+end
+
+-- Set directly: the blend is already smooth, and fading the indices
+-- themselves would pass through other forms.
+local function setForms(night, progress)
+    local from, to, blend = night.earlyForm, night.form, smoothRange(FIRST_CHANGE, progress)
+    if progress > 0.5 then
+        from, to, blend = night.form, night.lateForm, smoothRange(SECOND_CHANGE, progress)
+    end
+    if FORCE_FORM then
+        from, to, blend = FORCE_FORM, FORCE_FORM, 0.0
+    end
+
+    setShaderVariable("auroraForm", from)
+    setShaderVariable("auroraNextForm", to)
+    setShaderVariable("auroraFormMix", blend)
 end
 
 local function updateTargets()
     local night = getNight()
+    if not night then return end
     local lat = updateLatitude()
 
     -- Set directly: fading between indices would flash other palettes.
     setShaderVariable("auroraPaletteIndex", FORCE_PALETTE or night.palette)
+    setShaderVariable("auroraSeed", night.seed)
 
     if night.storm then
         lat = math.min(1.0, lat + STORM_BOOST)
@@ -249,8 +310,18 @@ local function updateTargets()
     -- Most of the change happens between mid-Vvardenfell and Solstheim.
     local north = clamp((lat - 0.35) / 0.60, 0.0, 1.0)
 
-    target.auroraVisibility = active
-        and getWeatherOpacity(weather) * getNightFactor() or 0.0
+    local opacity = getWeatherOpacity(weather)
+    -- Follow the clouds as the weather changes.
+    local nextWeather = weatherController and weatherController.nextWeather
+    if nextWeather then
+        opacity = lerp(opacity, getWeatherOpacity(nextWeather),
+            clamp(weatherController.transitionScalar, 0.0, 1.0))
+    end
+
+    local nightFactor, progress = getNightFactor()
+    setForms(night, progress)
+
+    target.auroraVisibility = active and opacity * nightFactor or 0.0
     target.auroraIntensity = lerp(0.75, 1.15, north) * night.power
         * (config.auroraStrength or 100) / 100
     target.auroraAmount = north
@@ -281,7 +352,7 @@ local function apply(blend)
     end
 end
 
-local function onEnterFrame(e)
+local function onSimulate(e)
     if not tes3.player then
         return
     end
@@ -318,6 +389,7 @@ local function onEnterFrame(e)
     -- extra (or reduced) movement is added up here instead.
     phase = phase + e.delta * BASE_SPEED * ((current.activity or 1.0) + OUTBURST_SPEED * envelope - 1.0)
     setShaderVariable("auroraPhase", phase)
+    setShaderVariable("auroraSurge", envelope)
 end
 
 --------------------------------------------------------------------------------------
@@ -338,8 +410,8 @@ function auroras.init()
 
     setShaderVariable("auroraSpeed", BASE_SPEED)
 
-    if not event.isRegistered("enterFrame", onEnterFrame) then
-        event.register("enterFrame", onEnterFrame)
+    if not event.isRegistered("simulate", onSimulate) then
+        event.register("simulate", onSimulate)
     end
 
     auroras.update()
@@ -360,9 +432,16 @@ function auroras.update()
     end
 end
 
+-- Don't fade in from whatever the previously loaded save was showing
+function auroras.onLoaded()
+    current = {}
+    target = {}
+    auroras.update()
+end
+
 function auroras.stop()
-    if event.isRegistered("enterFrame", onEnterFrame) then
-        event.unregister("enterFrame", onEnterFrame)
+    if event.isRegistered("simulate", onSimulate) then
+        event.unregister("simulate", onSimulate)
     end
 
     if shader then

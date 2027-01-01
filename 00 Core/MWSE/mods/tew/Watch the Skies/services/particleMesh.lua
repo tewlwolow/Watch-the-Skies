@@ -6,6 +6,7 @@ local common = require("tew.Watch the Skies.components.common")
 local debugLog = common.debugLog
 local WtC = tes3.worldController.weatherController
 local util = require("tew.Watch the Skies.util")
+local persistence = require("tew.Watch the Skies.components.persistence")
 
 local newParticleMesh
 local currentParticleType
@@ -31,6 +32,10 @@ local particles = {
 	["snow"] = {},
 }
 
+-- File names are what gets saved, so keep a way back to each mesh
+local meshNames = { rain = {}, snow = {} }
+local meshByName = { rain = {}, snow = {} }
+
 local weatherChecklist = {
 	["Rain"] = "rain",
 	["Thunderstorm"] = "rain",
@@ -43,7 +48,7 @@ local function invalidateTransition()
 	transitionGeneration = transitionGeneration + 1
 
 	event.unregister(
-		tes3.event.enterFrame,
+		tes3.event.simulate,
 		particleMesh.processSwapQueue
 	)
 
@@ -129,6 +134,8 @@ function particleMesh.init()
 								particles[particleTypeFolder],
 								mesh
 							)
+							table.insert(meshNames[particleTypeFolder], particle)
+							meshByName[particleTypeFolder][particle] = mesh
 						end
 					end
 				end
@@ -315,7 +322,7 @@ local BATCH_SIZE = 20
 function particleMesh.processSwapQueue()
 	if swapIndex > #swapQueue then
 		event.unregister(
-			tes3.event.enterFrame,
+			tes3.event.simulate,
 			particleMesh.processSwapQueue
 		)
 		return
@@ -339,7 +346,7 @@ function particleMesh.processSwapQueue()
 		end
 
 		event.unregister(
-			tes3.event.enterFrame,
+			tes3.event.simulate,
 			particleMesh.processSwapQueue
 		)
 
@@ -355,7 +362,7 @@ end
 -- Get a new mesh and spread node swaps across frames
 --------------------------------------------------------------------------------------
 
-function particleMesh.changeParticleMesh(particleType)
+function particleMesh.changeParticleMesh(particleType, restore)
 	invalidateTransition()
 
 	local particleList = particles[particleType]
@@ -369,7 +376,16 @@ function particleMesh.changeParticleMesh(particleType)
 		return
 	end
 
-	newParticleMesh = table.choice(particleList)
+	local saved = persistence.get("particleMesh")
+	local name = restore and saved and saved[particleType]
+
+	-- Nothing to restore, or the file has since been removed
+	if not (name and meshByName[particleType] and meshByName[particleType][name]) then
+		name = table.choice(meshNames[particleType])
+	end
+
+	if saved then saved[particleType] = name end
+	newParticleMesh = meshByName[particleType][name]
 	currentParticleType = particleType
 
 	particleMaterials = {}
@@ -391,7 +407,7 @@ function particleMesh.changeParticleMesh(particleType)
 	end
 
 	event.register(
-		tes3.event.enterFrame,
+		tes3.event.simulate,
 		particleMesh.processSwapQueue
 	)
 
@@ -406,7 +422,9 @@ end
 -- Check if we have the weather that warrants particle change
 --------------------------------------------------------------------------------------
 
-function particleMesh.particleMeshChecker()
+local function checkWeather(restore)
+	if not (WtC and WtC.currentWeather) then return end
+
 	local weatherNow
 
 	if WtC.nextWeather then
@@ -442,7 +460,8 @@ function particleMesh.particleMeshChecker()
 						end
 
 						particleMesh.changeParticleMesh(
-							particleWeatherType
+							particleWeatherType,
+							restore
 						)
 					end,
 
@@ -450,7 +469,8 @@ function particleMesh.particleMeshChecker()
 				}
 			else
 				particleMesh.changeParticleMesh(
-					particleWeatherType
+					particleWeatherType,
+					restore
 				)
 			end
 		else
@@ -471,12 +491,22 @@ function particleMesh.particleMeshChecker()
 			debugLog("Preparing to change particles for: " .. weatherNow.name)
 
 			particleMesh.changeParticleMesh(
-				particleWeatherType
+				particleWeatherType,
+				restore
 			)
 		else
 			invalidateTransition()
 		end
 	end
+end
+
+-- Separate wrappers, so event data is never mistaken for `restore`
+function particleMesh.particleMeshChecker()
+	checkWeather(false)
+end
+
+function particleMesh.onLoaded()
+	checkWeather(true)
 end
 
 --------------------------------------------------------------------------------------

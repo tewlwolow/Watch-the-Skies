@@ -5,6 +5,7 @@ local dynamicWeatherChanges = {}
 local common = require("tew.Watch the Skies.components.common")
 local debugLog = common.debugLog
 local WtC = tes3.worldController.weatherController
+local randomiseTimer
 
 --------------------------------------------------------------------------------------
 
@@ -34,9 +35,17 @@ function dynamicWeatherChanges.randomise()
 	debugLog("Current time between weather changes: " .. WtC.hoursBetweenWeatherChanges)
 end
 
+function dynamicWeatherChanges.stopTimer()
+	if randomiseTimer then
+		randomiseTimer:cancel()
+		randomiseTimer = nil
+	end
+end
+
 function dynamicWeatherChanges.startTimer()
+	dynamicWeatherChanges.stopTimer()
 	dynamicWeatherChanges.randomise()
-	timer.start {
+	randomiseTimer = timer.start {
 		duration = common.centralTimerDuration,
 		callback = dynamicWeatherChanges.randomise,
 		iterations = -1,

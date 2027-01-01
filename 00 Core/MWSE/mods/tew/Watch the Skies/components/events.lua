@@ -32,10 +32,10 @@ events.services.particleMesh = {
 			{ event = tes3.event.weatherTransitionStarted,  func = particleMesh.particleMeshChecker, opts = { priority = -250 } },
 			{ event = tes3.event.weatherTransitionFinished, func = particleMesh.particleMeshChecker, opts = { priority = -250 } },
 			{ event = tes3.event.weatherChangedImmediate,   func = particleMesh.particleMeshChecker, opts = { priority = -250 } },
-			{ event = tes3.event.loaded,                    func = particleMesh.particleMeshChecker, opts = { priority = -250 } },
-			{ event = tes3.event.enterFrame,                func = particleMesh.reColourParticleMesh },
+			{ event = tes3.event.loaded,                    func = particleMesh.onLoaded,            opts = { priority = -250 } },
+			{ event = tes3.event.simulate,                  func = particleMesh.reColourParticleMesh },
 		})
-		particleMesh.particleMeshChecker()
+		if tes3.player then particleMesh.onLoaded() end
 		debugLog("particleMesh service initialized.")
 	end,
 	stop = function()
@@ -54,14 +54,16 @@ events.services.particleAmount = {
 		local svc = require("tew.Watch the Skies.services.particleAmount")
 		svc.init()
 		registerEvents(events.services.particleAmount, {
-			{ event = tes3.event.loaded, func = svc.startTimer, opts = { priority = -150 } },
+			{ event = tes3.event.loaded, func = svc.onLoaded, opts = { priority = -150 } },
 		})
+		if tes3.player then svc.onLoaded() end
 		debugLog("particleAmount service initialized.")
 	end,
 	stop = function()
 		debugLog("Stopping particleAmount service...")
 		local svc = require("tew.Watch the Skies.services.particleAmount")
 		unregisterEvents(events.services.particleAmount)
+		svc.stopTimer()
 		svc.restoreDefaults()
 		debugLog("particleAmount service stopped.")
 	end,
@@ -117,12 +119,13 @@ events.services.skyTexture = {
 		debugLog("Initialising skyTexture service...")
 		local skyTexture = require("tew.Watch the Skies.services.skyTexture")
 		registerEvents(events.services.skyTexture, {
-			{ event = tes3.event.loaded,                  func = skyTexture.startTimer, opts = { priority = -250 } },
-			{ event = tes3.event.loaded,                  func = skyTexture.randomise,  opts = { priority = -250 } },
-			{ event = tes3.event.cellChanged,             func = skyTexture.randomise,  opts = { priority = -250 } },
-			{ event = tes3.event.weatherChangedImmediate, func = skyTexture.randomise,  opts = { priority = -250 } },
+			{ event = tes3.event.loaded,                  func = skyTexture.onLoaded,         opts = { priority = -250 } },
+			{ event = tes3.event.cellChanged,             func = skyTexture.onCellChanged,    opts = { priority = -250 } },
+			{ event = tes3.event.weatherChangedImmediate, func = skyTexture.onWeatherChanged, opts = { priority = -250 } },
 		})
-		skyTexture.init({ immediate = true })
+		skyTexture.init()
+		-- Enabled from the MCM mid-game: `loaded` has already fired
+		if tes3.player then skyTexture.onLoaded() end
 		debugLog("skyTexture service initialized.")
 	end,
 	stop = function()
@@ -140,6 +143,8 @@ events.services.dynamicWeatherChanges = {
 		debugLog("Initialising dynamicWeatherChanges service...")
 		local svc = require("tew.Watch the Skies.services.dynamicWeatherChanges")
 		svc.init()
+		-- Enabled mid-game: `loaded` has already fired
+		if tes3.player then svc.startTimer() end
 		registerEvents(events.services.dynamicWeatherChanges, {
 			{ event = tes3.event.loaded, func = svc.startTimer },
 		})
@@ -149,6 +154,7 @@ events.services.dynamicWeatherChanges = {
 		debugLog("Stopping dynamicWeatherChanges service...")
 		local svc = require("tew.Watch the Skies.services.dynamicWeatherChanges")
 		unregisterEvents(events.services.dynamicWeatherChanges)
+		svc.stopTimer()
 		svc.restoreDefaults()
 		debugLog("dynamicWeatherChanges service stopped.")
 	end,
@@ -160,7 +166,7 @@ events.services.cloudSpeed = {
 		debugLog("Initialising cloudSpeed service...")
 		local svc = require("tew.Watch the Skies.services.cloudSpeed")
 		registerEvents(events.services.cloudSpeed, {
-			{ event = tes3.event.loaded, func = svc.startTimer },
+			{ event = tes3.event.loaded, func = svc.onLoaded },
 		})
 		svc.init()
 		debugLog("cloudSpeed service initialized.")
@@ -169,6 +175,7 @@ events.services.cloudSpeed = {
 		debugLog("Stopping cloudSpeed service...")
 		local svc = require("tew.Watch the Skies.services.cloudSpeed")
 		unregisterEvents(events.services.cloudSpeed)
+		svc.stopTimer()
 		svc.restoreDefaults()
 		debugLog("cloudSpeed service stopped.")
 	end,
@@ -183,12 +190,15 @@ events.services.seasonalWeather = {
 			{ event = tes3.event.loaded, func = svc.startTimer },
 		})
 		svc.init()
+		-- Enabled mid-game: `loaded` has already fired
+		if tes3.player then svc.startTimer() end
 		debugLog("seasonalWeather service initialized.")
 	end,
 	stop = function()
 		debugLog("Stopping seasonalWeather service...")
 		local svc = require("tew.Watch the Skies.services.seasonalWeather")
 		unregisterEvents(events.services.seasonalWeather)
+		svc.stopTimer()
 		svc.restoreDefaults()
 		debugLog("seasonalWeather service stopped.")
 	end,
@@ -203,12 +213,15 @@ events.services.seasonalDaytime = {
 			{ event = tes3.event.loaded, func = svc.startTimer },
 		})
 		svc.init()
+		-- Enabled mid-game: `loaded` has already fired
+		if tes3.player then svc.startTimer() end
 		debugLog("seasonalDaytime service initialized.")
 	end,
 	stop = function()
 		debugLog("Stopping seasonalDaytime service...")
 		local svc = require("tew.Watch the Skies.services.seasonalDaytime")
 		unregisterEvents(events.services.seasonalDaytime)
+		svc.stopTimer()
 		svc.restoreDefaults()
 		debugLog("seasonalDaytime service stopped.")
 	end,
@@ -226,12 +239,13 @@ events.services.interiorTransitions = {
 			{ event = tes3.event.weatherTransitionFinished, func = svc.stopSounds,    opts = { priority = -350 } },
 			{ event = tes3.event.weatherChangedImmediate,   func = svc.stopSounds,    opts = { priority = -350 } },
 		})
-		svc.onCellChanged()
+		if tes3.player then svc.onCellChanged({ cell = tes3.player.cell }) end
 		debugLog("interiorTransitions service initialized.")
 	end,
 	stop = function()
 		debugLog("Stopping interiorTransitions service...")
 		unregisterEvents(events.services.interiorTransitions)
+		require("tew.Watch the Skies.services.interiorTransitions").stop()
 		debugLog("interiorTransitions service stopped.")
 	end,
 }
@@ -243,9 +257,11 @@ events.services.variableFog = {
 		local svc = require("tew.Watch the Skies.services.variableFog")
 		svc.restoreDefaults()
 		registerEvents(events.services.variableFog, {
+			{ event = tes3.event.loaded,                  func = svc.onLoaded },
 			{ event = tes3.event.cellChanged,             func = svc.onCellChanged, opts = { priority = 1001 } },
 			{ event = tes3.event.weatherChangedImmediate, func = svc.onCellChanged, opts = { priority = 1001 } },
 		})
+		if tes3.player then svc.onLoaded() end
 		debugLog("variableFog service initialized.")
 	end,
 	stop = function()
@@ -267,6 +283,7 @@ events.services.rainbows = {
 
 		registerEvents(events.services.rainbows, {
 			{ event = tes3.event.simulate, func = svc.update },
+			{ event = tes3.event.loaded,   func = svc.onLoaded, opts = { priority = -250 } },
 		})
 
 		debugLog("rainbows service initialized.")
@@ -294,7 +311,7 @@ events.services.auroras = {
 
 		registerEvents(events.services.auroras, {
 			{ event = tes3.event.simulate,                  func = svc.update },
-			{ event = tes3.event.loaded,                    func = svc.update },
+			{ event = tes3.event.loaded,                    func = svc.onLoaded },
 			{ event = tes3.event.weatherTransitionFinished, func = svc.update },
 			{ event = tes3.event.weatherChangedImmediate,   func = svc.update },
 		})
@@ -314,5 +331,50 @@ events.services.auroras = {
 	end,
 }
 
+-- meteors
+events.services.meteors = {
+	init = function()
+		debugLog("Initialising meteors service...")
+		local svc = require("tew.Watch the Skies.services.meteors")
+		unregisterEvents(events.services.meteors)
+		svc.init()
+		registerEvents(events.services.meteors, {
+			{ event = tes3.event.simulate, func = svc.onSimulate },
+			{ event = tes3.event.loaded,   func = svc.onLoaded },
+		})
+		-- Enabled mid-game: `loaded` has already fired
+		if tes3.player then svc.onLoaded() end
+		debugLog("meteors service initialized.")
+	end,
+	stop = function()
+		debugLog("Stopping meteors service...")
+		unregisterEvents(events.services.meteors)
+		require("tew.Watch the Skies.services.meteors").stop()
+		debugLog("meteors service stopped.")
+	end,
+}
+
+-- diamondDust
+events.services.diamondDust = {
+	init = function()
+		debugLog("Initialising diamondDust service...")
+		local svc = require("tew.Watch the Skies.services.diamondDust")
+		unregisterEvents(events.services.diamondDust)
+		svc.init()
+		registerEvents(events.services.diamondDust, {
+			{ event = tes3.event.simulate, func = svc.onSimulate },
+			{ event = tes3.event.loaded,   func = svc.onLoaded },
+		})
+		-- Enabled mid-game: `loaded` has already fired
+		if tes3.player then svc.onLoaded() end
+		debugLog("diamondDust service initialized.")
+	end,
+	stop = function()
+		debugLog("Stopping diamondDust service...")
+		unregisterEvents(events.services.diamondDust)
+		require("tew.Watch the Skies.services.diamondDust").stop()
+		debugLog("diamondDust service stopped.")
+	end,
+}
 
 return events

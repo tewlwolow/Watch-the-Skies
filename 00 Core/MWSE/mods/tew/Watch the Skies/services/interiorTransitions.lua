@@ -125,4 +125,11 @@ end
 
 -----------------------------------------------------------------------------------------
 
+function interiorTransitions.stop()
+	if intWeatherTimer then
+		intWeatherTimer:cancel()
+		intWeatherTimer = nil
+	end
+end
+
 return interiorTransitions

@@ -1,24 +1,4 @@
-return mwse.loadConfig("Watch the Skies", {
-    modEnabled = true,
-    cloudSpeed = true,
-    cloudSpeedMode = 100,
-    debugLogOn = false,
-    dynamicWeatherChanges = true,
-    interiorTransitions = true,
-    particleAmount = true,
-    particleMesh = true,
-    seasonalDaytime = true,
-    seasonalWeather = true,
-    skyTexture = true,
-    useVanillaSkyTextures = true,
-    variableFog = true,
-    variableRain = true,
-    rainbows = true,
-    rainbowDuration = 1,
-    rainbowStrength = 100,
-    rainbowUnusualChance = 35,
-    auroras = true,
-    auroraFrequency = 100,
-    auroraStrength = 100,
-    auroraOutbursts = true,
-})
+local defaults = require("tew.Watch the Skies.defaults")
+
+-- deepcopy, so editing the config never changes the stored defaults
+return mwse.loadConfig("Watch the Skies", table.deepcopy(defaults))
